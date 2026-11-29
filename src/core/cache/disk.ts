@@ -1,4 +1,5 @@
 import type { Provider, ProviderPlaylist, ProviderTrack } from "@/providers";
+import { SoundCloudStreamUnavailableError } from "@/providers/soundcloud/errors";
 import { log } from "@/shared";
 import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
@@ -11,6 +12,7 @@ import { config } from "../config";
 import { isProviderEnabled } from "../db/bot-settings";
 import { type EventOptions, logEvent } from "../db/guild-events";
 import { getGuildStorageLimit } from "../db/guild-settings";
+import { DownloadTimeoutError, awaitDownload, checkDownloadSignal } from "./download-timeout";
 import { calculateGuildStorage, guildCacheDirectory } from "./storage";
 
 const libDir = config.libraryPath;
@@ -74,6 +76,7 @@ export async function downloadToCache(
   stream: Readable,
   onDownloaded?: () => void,
   eventContext?: CacheEventContext,
+  signal?: AbortSignal,
 ) {
   // Providers can emit a late error while this stream waits for another guild
   // write. Keep it handled until pipeline takes ownership.
@@ -86,13 +89,15 @@ export async function downloadToCache(
   // playlist workers both reserving the same free bytes.
   const previous = guildWrites.get(guildId) ?? Promise.resolve();
   let release!: () => void;
-  const pending = new Promise<void>((resolve) => {
+  const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
+  const pending = previous.then(() => gate);
   guildWrites.set(guildId, pending);
-  await previous;
   let temporaryPath: string | undefined;
   try {
+    await awaitDownload(previous, signal, "cache_lock");
+    checkDownloadSignal(signal, "cache_write");
     if (streamError) throw streamError;
     const targetPath = getItemPath(guildId, id);
     await mkdir(cacheDirectory(guildId), { recursive: true });
@@ -123,11 +128,17 @@ export async function downloadToCache(
     });
     if (streamError) throw streamError;
     temporaryPath = path.join(cacheDirectory(guildId), `${randomUUID()}.partial`);
-    await pipeline(stream, guard, createWriteStream(temporaryPath, { flags: "wx" }));
+    await pipeline(stream, guard, createWriteStream(temporaryPath, { flags: "wx" }), { signal });
+    checkDownloadSignal(signal, "cache_write");
     // The owner may lower the limit while a download is running.
     if ((await calculateGuildStorage(guildId)) > getGuildStorageLimit(guildId))
       throw new QuotaExceeded();
+    checkDownloadSignal(signal, "cache_write");
     await rename(temporaryPath, targetPath.path);
+    if (signal?.aborted) {
+      await rm(targetPath.path, { force: true });
+      throw new DownloadTimeoutError("cache_write");
+    }
     temporaryPath = undefined;
     try {
       onDownloaded?.();
@@ -139,6 +150,8 @@ export async function downloadToCache(
     return true;
   } catch (err) {
     stream.destroy();
+    if (signal?.aborted || err instanceof DownloadTimeoutError)
+      throw new DownloadTimeoutError("cache_write");
     if (err instanceof QuotaExceeded) {
       console.warn(`Storage quota exceeded for guild ${guildId}; skipping cache write for ${id}.`);
       try {
@@ -160,7 +173,11 @@ export async function downloadToCache(
     } finally {
       stream.off("error", rememberError);
       release();
-      if (guildWrites.get(guildId) === pending) guildWrites.delete(guildId);
+      // A cancelled waiter still represents its active predecessor. Keep that
+      // chain registered until it settles, or the next writer could bypass it.
+      void pending.then(() => {
+        if (guildWrites.get(guildId) === pending) guildWrites.delete(guildId);
+      });
     }
   }
 }
@@ -179,9 +196,10 @@ export async function downloadPlaylist(
   guildId: string,
   playlist: ProviderPlaylist,
   provider: Provider,
-  onProgress?: (track: ProviderTrack, index: number, total: number) => void,
+  onProgress?: (track: ProviderTrack, index: number, total: number) => void | Promise<void>,
   onDownloaded?: (track: ProviderTrack) => void,
   actor?: Pick<CacheEventContext, "userId" | "username">,
+  signal?: AbortSignal,
 ) {
   const tracksToDownload = playlist.tracks.filter((t) => !getItemPath(guildId, t.id).exists);
   const concurrency = 10;
@@ -191,22 +209,53 @@ export async function downloadPlaylist(
 
   async function worker() {
     while (queue.length > 0) {
+      checkDownloadSignal(signal, "playlist");
       const track = queue.shift();
       if (!track) break;
       try {
         if (!isProviderEnabled(provider.id))
           throw new Error("This provider is disabled by the bot owner.");
-        const stream = await provider.getStream(track.id);
+        log({
+          component: "CORE",
+          name: "CACHE",
+          message: `Library stream_requested provider=${provider.id} track=${track.id}`,
+        });
+        const stream = await awaitDownload(
+          provider.getStream(track.id, signal),
+          signal,
+          "stream_acquisition",
+          (late) => late.destroy(),
+        );
+        log({
+          component: "CORE",
+          name: "CACHE",
+          message: `Library stream_ready provider=${provider.id} track=${track.id}`,
+        });
         if (
-          await downloadToCache(guildId, track.id, stream, () => onDownloaded?.(track), {
-            ...actor,
-            trackName: track.title,
-          })
+          await downloadToCache(
+            guildId,
+            track.id,
+            stream,
+            () => onDownloaded?.(track),
+            {
+              ...actor,
+              trackName: track.title,
+            },
+            signal,
+          )
         ) {
           completed++;
-          onProgress?.(track, completed, tracksToDownload.length);
+          // Progress is best effort; never leave rejected edit promises unhandled.
+          try {
+            await onProgress?.(track, completed, tracksToDownload.length);
+          } catch {
+            // Discord progress is advisory and must never fail a download.
+          }
         } else errors++;
       } catch (err) {
+        if (err instanceof DownloadTimeoutError || signal?.aborted)
+          throw new DownloadTimeoutError("playlist");
+        if (err instanceof SoundCloudStreamUnavailableError) throw err;
         log({
           component: "CORE",
           name: "CACHE",

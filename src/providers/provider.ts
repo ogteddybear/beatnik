@@ -58,7 +58,7 @@ export interface Provider {
     context?: ProviderContext,
   ) => Promise<ProviderPlaylist | null>;
 
-  getStream: (uniqueId: string) => Promise<Readable>;
+  getStream: (uniqueId: string, signal?: AbortSignal) => Promise<Readable>;
   search?: (query: string) => Promise<ProviderTrack | null>;
   getRelatedTrack?: (last: ProviderTrack, excludedIds: string[]) => Promise<ProviderTrack | null>;
 }

@@ -1,4 +1,5 @@
 import type { Provider, ProviderPlaylist, ProviderTrack } from "@/providers";
+import { SoundCloudStreamUnavailableError } from "@/providers/soundcloud/errors";
 import { log } from "@/shared";
 
 import { isProviderEnabled } from "../db/bot-settings";
@@ -15,6 +16,12 @@ import {
   migrateCacheNames,
   removeDownload,
 } from "./disk";
+import {
+  DownloadTimeoutError,
+  awaitDownload,
+  checkDownloadSignal,
+  withDownloadTimeout,
+} from "./download-timeout";
 
 export interface LibraryOperationResult {
   added: boolean;
@@ -75,48 +82,74 @@ export async function addTrackToLibrary(
   provider: Provider,
   actor?: LibraryActor,
 ): Promise<LibraryOperationResult> {
-  // add track to db and save file
-  const existingTrack = tracks.get(track.id);
-  if (existingTrack && hasDownload(guildId, track.id)) {
-    return {
-      added: false,
-      updated: false,
-      error: "EXISTS",
-      completed: 0,
-      errors: 0,
-    };
-  }
-  try {
-    if (!isProviderEnabled(provider.id))
-      throw new Error("This provider is disabled by the bot owner.");
-    const stream = await provider.getStream(track.id);
-    if (
-      !(await downloadToCache(
-        guildId,
-        track.id,
-        stream,
-        () => recordDownload(guildId, actor)(track),
-        { ...actor, trackName: track.title },
-      ))
-    ) {
-      return { added: false, completed: 0, errors: 1 };
+  return withDownloadTimeout(1, async (signal) => {
+    // add track to db and save file
+    const existingTrack = tracks.get(track.id);
+    if (existingTrack && hasDownload(guildId, track.id)) {
+      return {
+        added: false,
+        updated: false,
+        error: "EXISTS",
+        completed: 0,
+        errors: 0,
+      };
     }
-    // only create track in db if download succeeds
-    if (!existingTrack) tracks.create({ ...track, playlistId: null, playlistIdx: null });
-    return {
-      added: !existingTrack,
-      updated: !!existingTrack,
-      completed: 1,
-      errors: 0,
-    };
-  } catch (_err) {
-    return {
-      added: false,
-      updated: false,
-      completed: 0,
-      errors: 1,
-    };
-  }
+    try {
+      if (!isProviderEnabled(provider.id))
+        throw new Error("This provider is disabled by the bot owner.");
+      log({
+        component: "CORE",
+        name: "CACHE",
+        message: `Library stream_requested provider=${provider.id} track=${track.id}`,
+      });
+      const stream = await awaitDownload(
+        provider.getStream(track.id, signal),
+        signal,
+        "stream_acquisition",
+        (late) => late.destroy(),
+      );
+      log({
+        component: "CORE",
+        name: "CACHE",
+        message: `Library stream_ready provider=${provider.id} track=${track.id}`,
+      });
+      if (
+        !(await downloadToCache(
+          guildId,
+          track.id,
+          stream,
+          () => recordDownload(guildId, actor)(track),
+          { ...actor, trackName: track.title },
+          signal,
+        ))
+      ) {
+        return { added: false, completed: 0, errors: 1 };
+      }
+      // only create track in db if download succeeds
+      checkDownloadSignal(signal, "database_write");
+      if (!existingTrack) tracks.create({ ...track, playlistId: null, playlistIdx: null });
+      log({
+        component: "CORE",
+        name: "CACHE",
+        message: `Library db_saved provider=${provider.id} track=${track.id}`,
+      });
+      return {
+        added: !existingTrack,
+        updated: !!existingTrack,
+        completed: 1,
+        errors: 0,
+      };
+    } catch (_err) {
+      if (_err instanceof DownloadTimeoutError || _err instanceof SoundCloudStreamUnavailableError)
+        throw _err;
+      return {
+        added: false,
+        updated: false,
+        completed: 0,
+        errors: 1,
+      };
+    }
+  });
 }
 
 export async function deleteTrackFromLibrary(guildId: string, int_id: number) {
@@ -132,35 +165,39 @@ export async function addPlaylistToLibrary(
   guildId: string,
   playlistData: ProviderPlaylist,
   provider: Provider,
-  onProgress?: (track: ProviderTrack, index: number, total: number) => void,
+  onProgress?: (track: ProviderTrack, index: number, total: number) => void | Promise<void>,
   actor?: LibraryActor,
 ): Promise<LibraryOperationResult> {
-  const playlistExists = playlists.exists(playlistData.id);
-  if (playlistExists) {
-    playlists.update(playlistData);
-  } else {
-    playlists.create(playlistData);
-  }
-  const { completed, errors } = await downloadPlaylist(
-    guildId,
-    playlistData,
-    provider,
-    onProgress,
-    recordDownload(guildId, actor),
-    actor,
-  );
-  return {
-    added: !playlistExists,
-    updated: playlistExists,
-    completed,
-    errors,
-  };
+  return withDownloadTimeout(playlistData.tracks.length, async (signal) => {
+    checkDownloadSignal(signal, "playlist");
+    const playlistExists = playlists.exists(playlistData.id);
+    if (playlistExists) {
+      playlists.update(playlistData);
+    } else {
+      playlists.create(playlistData);
+    }
+    const { completed, errors } = await downloadPlaylist(
+      guildId,
+      playlistData,
+      provider,
+      onProgress,
+      recordDownload(guildId, actor),
+      actor,
+      signal,
+    );
+    return {
+      added: !playlistExists,
+      updated: playlistExists,
+      completed,
+      errors,
+    };
+  });
 }
 
 export async function updatePlaylistInLibrary(
   guildId: string,
   playlistIntId: number,
-  onProgress?: (track: ProviderTrack, index: number, total: number) => void,
+  onProgress?: (track: ProviderTrack, index: number, total: number) => void | Promise<void>,
   actor?: LibraryActor,
 ) {
   const existingPlaylistData = playlists.getInfo(playlistIntId);

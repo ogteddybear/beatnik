@@ -1,3 +1,8 @@
+import {
+  DownloadTimeoutError,
+  awaitDownload,
+  checkDownloadSignal,
+} from "@/core/cache/download-timeout";
 import SoundCloud, { type Track } from "@zibot/scdl";
 import { Readable } from "node:stream";
 
@@ -77,14 +82,64 @@ export class SoundCloudProvider implements Provider {
     }
   }
 
-  async getStream(id: string): Promise<Readable> {
+  async getStream(id: string, signal?: AbortSignal): Promise<Readable> {
     const url = Buffer.from(id, "base64url").toString("utf-8");
+    const deadline = signal ?? AbortSignal.timeout(60_000);
+    checkDownloadSignal(deadline, "soundcloud_stream");
+    const controller = new AbortController();
+    const forwardAbort = () => controller.abort();
+    deadline.addEventListener("abort", forwardAbort, { once: true });
+    if (deadline.aborted) forwardAbort();
+    // scdl's runtime supports signals for HLS, but its declarations omit them.
+    // A per-download Axios client also cancels resolve/transcoding/progressive
+    // requests without cancelling another user's metadata or playback requests.
+    const client = new SoundCloud({
+      autoInit: false,
+      apiBaseUrl: this.sc.apiBaseUrl,
+      timeout: 12_000,
+      onClientId: null,
+      clientId: null,
+    });
+    client.clientId = this.sc.clientId;
+    client.appVersion = this.sc.appVersion;
+    const transport = client as SoundCloud & { http: { defaults: { signal?: AbortSignal } } };
+    transport.http.defaults.signal = controller.signal;
     try {
-      const stream = await this.sc.downloadTrack(url);
+      const options = { seek: 0, signal: controller.signal };
+      const stream = await awaitDownload(
+        client.downloadTrack(url, options),
+        deadline,
+        "soundcloud_stream",
+        (late) => {
+          if (late instanceof Readable) late.destroy();
+        },
+      );
       // scdl can return null after swallowing a download failure.
       if (!(stream instanceof Readable)) throw new SoundCloudStreamUnavailableError();
+      const onAbort = () => {
+        stream.destroy(new DownloadTimeoutError("soundcloud_stream"));
+      };
+      // Handle cancellation even before a consumer installs a pipeline.
+      stream.on("error", () => {
+        /* A consumer may not have installed pipeline yet. */
+      });
+      if (signal) deadline.addEventListener("abort", onAbort, { once: true });
+      else deadline.removeEventListener("abort", forwardAbort); // Acquisition timeout must not cut off normal playback.
+      stream.once("close", () => {
+        deadline.removeEventListener("abort", forwardAbort);
+        deadline.removeEventListener("abort", onAbort);
+        controller.abort();
+      });
+      if (deadline.aborted) {
+        stream.destroy();
+        throw new DownloadTimeoutError("soundcloud_stream");
+      }
       return stream;
-    } catch {
+    } catch (error) {
+      deadline.removeEventListener("abort", forwardAbort);
+      controller.abort();
+      if (error instanceof DownloadTimeoutError || deadline.aborted)
+        throw new DownloadTimeoutError("soundcloud_stream");
       throw new SoundCloudStreamUnavailableError();
     }
   }

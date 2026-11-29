@@ -1,6 +1,7 @@
 import { getOrCreateSession } from "@/core/manager";
+import { createDebouncedProgress } from "@/discord/download-progress";
 import { getOrCreateVoiceSession } from "@/discord/manager";
-import { drawProgressBar, getAddedToQueueMessage, requireVoiceChannel } from "@/discord/messaging";
+import { getAddedToQueueMessage, requireVoiceChannel } from "@/discord/messaging";
 import type { ProviderTrack } from "@/providers";
 import type { ChatInputCommandInteraction } from "discord.js";
 
@@ -50,10 +51,10 @@ export async function enqueueAndPlay(
 }
 
 export function createDownloadProgressHandler(interaction: ChatInputCommandInteraction) {
-  return async function (track: ProviderTrack, index: number, total: number) {
-    await interaction.editReply(
-      `Downloading \`${track.title}\`...\n${drawProgressBar(total, index)}`,
-    );
+  const progress = createDebouncedProgress(interaction);
+  return async function (_track: ProviderTrack, index: number, total: number) {
+    if (index % 5 === 0 || index === total)
+      await progress(`Downloaded ${index}/${total} tracks...`);
   };
 }
 
