@@ -2,6 +2,7 @@ import { getSession } from "@/core/manager";
 import type { CorePlayer } from "@/core/player";
 import { type ButtonInteraction, MessageFlags } from "discord.js";
 
+import { isExpiredInteraction } from "./command-reply";
 import { getVoiceSession } from "./manager";
 
 interface ButtonSession {
@@ -60,7 +61,10 @@ export async function handlePlayerButton(
       const { id, username } = interaction.user;
       switch (interaction.customId) {
         case "player:stop":
-          await player.stop(id, username);
+          await player.stop(id, username, "user", {
+            source: "command",
+            command: interaction.customId,
+          });
           await interaction.editReply("Stopped.");
           break;
         case "player:pause": {
@@ -77,7 +81,10 @@ export async function handlePlayerButton(
           break;
         }
         case "player:skip":
-          await player.skip(id, undefined, username);
+          await player.skip(id, undefined, username, {
+            source: "command",
+            command: interaction.customId,
+          });
           await interaction.editReply("Skipped.");
           break;
         case "player:loop":
@@ -87,7 +94,27 @@ export async function handlePlayerButton(
     });
     if (!accepted)
       await interaction.editReply("Another player action is in progress. Please try again.");
-  } catch {
-    await interaction.editReply("The player control could not be applied. Please try again.");
+  } catch (error) {
+    const actor = { userId: interaction.user.id, username: interaction.user.username };
+    const origin = { source: "command", command: interaction.customId } as const;
+    session.player.recordPlaybackError(
+      "control",
+      error,
+      session.player.queue.nowPlaying,
+      origin,
+      actor,
+    );
+    if (isExpiredInteraction(error)) return;
+    try {
+      await interaction.editReply("The player control could not be applied. Please try again.");
+    } catch (replyError) {
+      session.player.recordPlaybackError(
+        "control_reply",
+        replyError,
+        session.player.queue.nowPlaying,
+        origin,
+        actor,
+      );
+    }
   }
 }

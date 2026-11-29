@@ -1,5 +1,7 @@
 import type { ProviderTrack } from "@/providers";
 
+import type { PlaybackOrigin } from "./event-metadata";
+
 export function shuffleArray<T>(array: T[]) {
   const newArray = [...array];
   for (let i = newArray.length - 1; i > 0; i--) {
@@ -14,6 +16,7 @@ export function shuffleArray<T>(array: T[]) {
 export interface QueuedTrack extends ProviderTrack {
   addedBy: string;
   addedByUsername?: string;
+  origin?: PlaybackOrigin;
 }
 
 export type LoopMode = "off" | "track" | "queue";

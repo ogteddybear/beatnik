@@ -1,6 +1,11 @@
 import { isProviderEnabled } from "@/core/db/bot-settings";
 import { tidalUsers } from "@/core/db/tidal-users";
 import { providers } from "@/core/manager";
+import {
+  editCommandReply,
+  isExpiredInteraction,
+  recordCommandError,
+} from "@/discord/command-reply";
 import type { AutocompleteHandler, CommandExecuter } from "@/discord/commands";
 import { requireVoiceChannel } from "@/discord/messaging";
 import { enqueueTracksAndPlay } from "@/discord/playback";
@@ -127,7 +132,12 @@ export async function handleTidalCommand(
     }
     await interaction.editReply("Unknown Tidal action.");
   } catch (error) {
-    await interaction.editReply(
+    if (isExpiredInteraction(error)) {
+      await recordCommandError(interaction, error);
+      return;
+    }
+    await editCommandReply(
+      interaction,
       error instanceof TidalNotLinkedError
         ? TIDAL_LINK_MESSAGE
         : "Tidal is temporarily unavailable or playlist access was denied. Try again later or run /tidal link.",

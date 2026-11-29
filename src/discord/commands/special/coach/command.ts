@@ -1,5 +1,6 @@
 import { config } from "@/core/config";
 import { playlists } from "@/core/db/playlist";
+import { editCommandReply } from "@/discord/command-reply";
 import { requireVoiceChannel } from "@/discord/messaging";
 import { enqueueAndPlay } from "@/discord/playback";
 import { MessageFlags } from "discord.js";
@@ -23,7 +24,7 @@ export const execute: CommandExecuter = async (interaction) => {
 
   // update all playlists
   const allPlaylistIds = playlists.all().map((pl) => pl.int_id);
-  await interaction.editReply(`Updating all playlists (${allPlaylistIds.length} total)...`);
+  await editCommandReply(interaction, `Updating all playlists (${allPlaylistIds.length} total)...`);
 
   for (const playlistIntId of allPlaylistIds) {
     await updatePlaylistWithInteraction(playlistIntId, interaction);
@@ -39,7 +40,7 @@ export const execute: CommandExecuter = async (interaction) => {
 
   await enqueueAndPlay(interaction, queryUrls, { shuffle: true, playNext: false });
 
-  await interaction.editReply({
+  await editCommandReply(interaction, {
     content: `Updated, queued, and shuffled all playlists. Enjoy the tunes, Coach!`,
   });
 };

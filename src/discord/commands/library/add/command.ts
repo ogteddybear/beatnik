@@ -2,7 +2,9 @@ import { DownloadTimeoutError, withDownloadTimeout } from "@/core/cache/download
 import type { LibraryOperationResult } from "@/core/cache/operations";
 import { addPlaylistToLibrary, addTrackToLibrary } from "@/core/cache/operations";
 import { logEvent } from "@/core/db/guild-events";
+import { libraryPlaylistSource, libraryTrackMetadata } from "@/core/event-metadata";
 import { resolveQuery } from "@/core/resolvers";
+import { recordCommandError, startChannelReply } from "@/discord/command-reply";
 import type { CommandExecuter } from "@/discord/commands";
 import { createDebouncedProgress } from "@/discord/download-progress";
 import { SoundCloudStreamUnavailableError } from "@/providers/soundcloud/errors";
@@ -12,16 +14,20 @@ export const execute: CommandExecuter = async (interaction) => {
   const guildId = interaction.guildId;
   if (!guildId) return;
   const query = interaction.options.getString("query", true);
-  await interaction.deferReply();
-  const progress = createDebouncedProgress(interaction);
   const actor = { userId: interaction.user.id, username: interaction.user.username };
   let soundcloud = false;
+  let trackTitle: string | undefined;
   try {
     const url = new URL(query);
     soundcloud = url.hostname === "soundcloud.com" || url.hostname.endsWith(".soundcloud.com");
   } catch {
     /* Search queries are handled by the resolver. */
   }
+  await startChannelReply(
+    interaction,
+    soundcloud ? "Downloading from SoundCloud..." : "Finding metadata for your query...",
+  );
+  const progress = createDebouncedProgress(interaction, Date.now, Date.now());
   const record = (action: string, metadata: object, trackName?: string) => {
     try {
       logEvent({ guildId, ...actor, eventType: "library", action, trackName, metadata });
@@ -30,9 +36,6 @@ export const execute: CommandExecuter = async (interaction) => {
     }
   };
   try {
-    await progress(
-      soundcloud ? "Downloading from SoundCloud..." : "Finding metadata for your query...",
-    );
     log({
       component: "DISCORD",
       name: "LIBRARY",
@@ -50,9 +53,11 @@ export const execute: CommandExecuter = async (interaction) => {
       message: `Library metadata_ready guild=${guildId} provider=${provider.id}`,
     });
     if (!metadata) {
+      await recordCommandError(interaction, new Error("No track or playlist metadata was found."));
       await progress("Failed to download: no track or playlist metadata was found.", true);
       return;
     }
+    if (type !== "playlist") trackTitle = metadata.title;
     const count = type === "playlist" ? metadata.tracks.length : 1;
     await progress(
       soundcloud ? "Downloading from SoundCloud..." : `Adding and downloading ${count} track(s)...`,
@@ -75,6 +80,13 @@ export const execute: CommandExecuter = async (interaction) => {
       await progress("This track was already added.", true);
       return;
     }
+    if (operation.errors > 0) {
+      await recordCommandError(
+        interaction,
+        new Error(`${operation.errors} track download(s) failed.`),
+        { trackTitle },
+      );
+    }
     if (operation.completed === 0 && operation.errors > 0) {
       await progress(
         "Failed to download: the audio could not be saved. Check availability and library storage.",
@@ -90,6 +102,11 @@ export const execute: CommandExecuter = async (interaction) => {
           trackId: type === "playlist" ? undefined : metadata.id,
           playlistId: type === "playlist" ? metadata.id : undefined,
           count: operation.completed,
+          ...libraryTrackMetadata(
+            operation.completedTracks,
+            type === "playlist" ? libraryPlaylistSource(metadata.url) : "single_track",
+            provider.id,
+          ),
         },
         type === "playlist" ? undefined : metadata.title,
       );
@@ -99,6 +116,10 @@ export const execute: CommandExecuter = async (interaction) => {
       true,
     );
   } catch (error) {
+    await recordCommandError(interaction, error, {
+      trackTitle,
+      stage: error instanceof DownloadTimeoutError ? error.stage : undefined,
+    });
     if (error instanceof DownloadTimeoutError) {
       record("download_timeout", {
         providerId: soundcloud ? "soundcloud" : undefined,

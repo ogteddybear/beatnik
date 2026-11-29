@@ -79,7 +79,11 @@ test("guild requests, plays, and requested tracks remain isolated", async () => 
     assert.equal(events.length, 9);
     assert.equal(events[0].event_type, "player_error");
     assert.equal(events[0].action, "unplayable");
-    assert.equal(events[events.length - 1].metadata, '{"trackId":"track-1"}');
+    assert.deepEqual(JSON.parse(events[events.length - 1].metadata ?? "{}"), {
+      trackId: "track-1",
+      source: "command",
+      cached: false,
+    });
     assert.equal(getLatestEvents(2).length, 2);
     const lastActive = db
       .prepare<[string], { last_active_at: number }>(

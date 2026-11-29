@@ -1,0 +1,28 @@
+<% function renderEntry(entry) { %>
+  <div class="d-flex flex-wrap column-gap-2 text-break">
+    <dt class="fw-normal text-body-secondary"><%= entry.label %></dt>
+    <dd class="mb-0 <%= ['errorClass', 'errorMessage'].includes(entry.key) ? 'text-danger' : '' %>">
+      <% if (entry.key === 'errorClass') { %>
+        <code class="text-danger"><%= entry.displayValue %></code>
+      <% } else if (entry.href) { %>
+        <a href="<%= entry.href %>"><%= entry.displayValue %></a>
+      <% } else if (entry.badge) { %>
+        <span class="badge <%= entry.badge %>"><%= entry.displayValue %></span>
+      <% } else { %>
+        <%= entry.displayValue %>
+      <% } %>
+    </dd>
+  </div>
+<% } %>
+<% if (!metadata.length) { %>
+  <span class="text-body-secondary">—</span>
+<% } else { %>
+  <dl class="mb-0 small"><% metadata.slice(0, 3).forEach(renderEntry); %></dl>
+  <% if (metadata.length > 3) { %>
+    <button type="button" class="btn btn-link btn-sm px-0 py-1" data-bs-toggle="collapse"
+      data-bs-target="#<%= detailsId %>" aria-controls="<%= detailsId %>" aria-expanded="false">Show all (<%= metadata.length %>)</button>
+    <div class="collapse" id="<%= detailsId %>">
+      <dl class="mb-0 small"><% metadata.slice(3).forEach(renderEntry); %></dl>
+    </div>
+  <% } %>
+<% } %>

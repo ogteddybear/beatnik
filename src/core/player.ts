@@ -7,10 +7,12 @@ import { randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
 
 import { findAutoplayTrack } from "./autoplay";
+import { hasDownload } from "./cache/disk";
 import { isProviderEnabled } from "./db/bot-settings";
 import { type EventOptions, logEvent } from "./db/guild-events";
 import { getGuildPlayerSettings, updateGuildPlayerSettings } from "./db/guild-settings";
 import { guildStats } from "./db/guild-stats";
+import { type PlaybackOrigin, errorMetadata, playerTrackMetadata } from "./event-metadata";
 import { publishGuildUpdate } from "./live-updates";
 import type { LoopMode, Queue, QueuedTrack } from "./queue";
 import { shuffleArray } from "./queue";
@@ -111,12 +113,37 @@ export class CorePlayer {
     }
   }
 
+  recordPlaybackError(
+    action: string,
+    error: unknown,
+    track?: QueuedTrack,
+    origin = track?.origin,
+    actor = { userId: track?.addedBy, username: track?.addedByUsername },
+  ) {
+    const trackTitle = track?.title ?? this.liveMetadata?.streamTitle ?? this.liveStation?.name;
+    this.logPlayerEvent({
+      ...actor,
+      eventType: "player_error",
+      action,
+      trackId: track?.id,
+      trackName: trackTitle,
+      metadata: {
+        ...(track && playerTrackMetadata(track, origin, this.fromCache ?? false)),
+        trackTitle,
+        ...errorMetadata(error),
+        command: origin?.command ?? (origin?.source === "autoplay" ? "autoplay" : "playback"),
+        reason: "error",
+      },
+    });
+  }
+
   async enqueue(
     query: string,
     userId: string,
     willShuffle = false,
     playNext = false,
     username?: string,
+    origin?: PlaybackOrigin,
   ): Promise<QueuedTrack[]> {
     const { metadata, type, provider } = await resolveQuery(query, true, {
       requestingUserId: userId,
@@ -129,7 +156,7 @@ export class CorePlayer {
     } else if (metadata) {
       tracks = [metadata];
     }
-    return this.enqueueTracks(tracks, userId, willShuffle, playNext, username);
+    return this.enqueueTracks(tracks, userId, willShuffle, playNext, username, origin);
   }
 
   enqueueTracks(
@@ -138,6 +165,7 @@ export class CorePlayer {
     willShuffle = false,
     playNext = false,
     username?: string,
+    origin?: PlaybackOrigin,
   ): QueuedTrack[] {
     if (this.isLive) throw new Error("Stop the live stream with /stop before adding tracks.");
     if (willShuffle) tracks = shuffleArray(tracks);
@@ -147,8 +175,17 @@ export class CorePlayer {
       ...track,
       addedBy: userId,
       addedByUsername: username,
+      ...(origin && { origin }),
     }));
-    guildStats.recordRequests(this.guildId, userId, queuedTracks, username);
+    guildStats.recordRequests(
+      this.guildId,
+      userId,
+      queuedTracks.map((track) => ({
+        ...track,
+        cached: hasDownload(this.guildId, track.id) || hasDownload("global", track.id),
+      })),
+      username,
+    );
     this.queue.insertMany(queuedTracks, basis);
     return queuedTracks;
   }
@@ -232,7 +269,7 @@ export class CorePlayer {
     return loopMode;
   }
 
-  async play(attempted = new Set<number>()) {
+  async play(attempted = new Set<number>(), origin?: PlaybackOrigin) {
     if (this.isLive) throw new Error("Stop the live stream with /stop before playing tracks.");
     const generation = ++this.generation;
     const track = this.queue.nowPlaying;
@@ -245,6 +282,7 @@ export class CorePlayer {
       return;
     }
     attempted.add(this.queue.currentIndex);
+    this.fromCache = null;
     this.isPlaying = true;
     this.isLoading = true;
     this.isPaused = false;
@@ -273,17 +311,7 @@ export class CorePlayer {
           name: "PLAYER",
           message: `Skipping unplayable track ${track.providerId}:${track.id}: ${err}`,
         });
-        this.logPlayerEvent({
-          userId: track.addedBy,
-          username: track.addedByUsername,
-          eventType: "player_error",
-          action: "unplayable",
-          trackId: track.id,
-          trackName: track.title,
-          metadata: {
-            providerId: track.providerId,
-          },
-        });
+        this.recordPlaybackError("unplayable", err, track, origin ?? track.origin);
         this.isPlaying = false;
         await this.next(false, attempted);
         return;
@@ -316,7 +344,7 @@ export class CorePlayer {
           trackId: track.id,
           trackName: track.title,
           metadata: {
-            providerId: track.providerId,
+            ...playerTrackMetadata(track, origin ?? track.origin, fromCache),
             artist: track.channelName,
             durationSeconds: track.length,
           },
@@ -336,28 +364,17 @@ export class CorePlayer {
       activeStream?.destroy();
       if (generation !== this.generation) return;
       this.isPlaying = false;
-      this.logPlayerEvent({
-        userId: track.addedBy,
-        username: track.addedByUsername,
-        eventType: "player_error",
-        action: "play",
-        trackId: track.id,
-        trackName: track.title,
-        metadata: {
-          providerId: track.providerId,
-          errorName: err instanceof Error ? err.name : "UnknownError",
-        },
-      });
+      this.recordPlaybackError("play", err, track, origin ?? track.origin);
       this.onError?.(track, err instanceof Error ? err : new Error(String(err)));
       await this.next(false, attempted);
     }
   }
 
-  async next(naturalFinish = false, attempted = new Set<number>()) {
-    await this.advance(naturalFinish, attempted);
+  async next(naturalFinish = false, attempted = new Set<number>(), origin?: PlaybackOrigin) {
+    await this.advance(naturalFinish, attempted, origin);
   }
 
-  async advance(naturalFinish = false, attempted = new Set<number>()) {
+  async advance(naturalFinish = false, attempted = new Set<number>(), origin?: PlaybackOrigin) {
     if (this.isLive) throw new Error("Cannot skip a live stream.");
     const last = this.queue.nowPlaying;
     this.queue.advance(naturalFinish);
@@ -383,7 +400,14 @@ export class CorePlayer {
           .some((track) => track.providerId === candidate.providerId && track.id === candidate.id)
       ) {
         this.queue.insertMany(
-          [{ ...candidate, addedBy: last.addedBy, addedByUsername: last.addedByUsername }],
+          [
+            {
+              ...candidate,
+              addedBy: last.addedBy,
+              addedByUsername: last.addedByUsername,
+              origin: { source: "autoplay", command: "autoplay" },
+            },
+          ],
           this.queue.tracks.length,
         );
         this.logPlayerEvent({
@@ -391,11 +415,18 @@ export class CorePlayer {
           action: "autoplay",
           trackId: candidate.id,
           trackName: candidate.title,
-          metadata: { providerId: candidate.providerId, seedTrackId: last.id },
+          metadata: {
+            ...playerTrackMetadata(
+              candidate,
+              { source: "autoplay" },
+              hasDownload(this.guildId, candidate.id) || hasDownload("global", candidate.id),
+            ),
+            seedTrackId: last.id,
+          },
         });
       }
     }
-    await this.play(attempted);
+    await this.play(attempted, origin);
   }
 
   async finish(failed = false) {
@@ -408,7 +439,7 @@ export class CorePlayer {
     await this.next(!failed, new Set(this.failedTracks));
   }
 
-  async skip(userId: string, idx?: number, username?: string) {
+  async skip(userId: string, idx?: number, username?: string, origin?: PlaybackOrigin) {
     if (this.isLive) throw new Error("Cannot skip a live stream.");
     if (this.isLoading) return;
     const track = this.queue.nowPlaying;
@@ -421,16 +452,17 @@ export class CorePlayer {
       action: "skip",
       trackId: track.id,
       trackName: track.title,
+      metadata: { trackTitle: track.title, reason: "user", ...origin },
     });
-    if (idx === undefined) await this.next(false);
-    else await this.jump(idx);
+    if (idx === undefined) await this.next(false, undefined, origin);
+    else await this.jump(idx, origin);
   }
 
-  async jump(idx: number) {
+  async jump(idx: number, origin?: PlaybackOrigin) {
     if (this.isLive) throw new Error("Cannot skip a live stream.");
     this.failedTracks.clear();
     this.queue.currentIndex = idx;
-    await this.play();
+    await this.play(undefined, origin);
   }
 
   async remove(
@@ -586,7 +618,7 @@ export class CorePlayer {
     if (this.liveAttempts >= 2) {
       this.logLiveEvent("unavailable", { attempts: this.liveAttempts });
       const stationName = this.liveStation?.name;
-      void this.stop();
+      void this.stop(null, undefined, "error");
       if (stationName) this.onLiveUnavailable?.(stationName);
       return;
     }
@@ -641,17 +673,29 @@ export class CorePlayer {
     this.liveContext = undefined;
   }
 
-  async stop(userId: string | null = null, username?: string) {
+  async stop(
+    userId: string | null = null,
+    username?: string,
+    reason = userId ? "user" : "automatic",
+    origin?: PlaybackOrigin,
+  ) {
+    const track = this.queue.nowPlaying;
+    const trackTitle = this.liveMetadata?.streamTitle ?? this.liveStation?.name ?? track?.title;
+    const hadLive = this.isLive;
     this.generation++;
     this.clearLive(userId ? "command" : "automatic", userId);
-    if (this.queue.tracks.length || this.isPlaying) {
+    if (this.queue.tracks.length || this.isPlaying || hadLive) {
       this.logPlayerEvent({
         userId,
         username,
         eventType: "player",
         action: "stop",
+        trackId: track?.id,
+        trackName: trackTitle,
         metadata: {
-          reason: userId ? "command" : "automatic",
+          trackTitle,
+          reason,
+          ...origin,
         },
       });
     }
@@ -724,13 +768,20 @@ export class CorePlayer {
   }
 
   clear(userId: string, username?: string) {
+    const current = this.queue.nowPlaying;
     const removed = this.queue.tracks.splice(this.queue.currentIndex + 1).length;
     this.logPlayerEvent({
       userId,
       username,
       eventType: "player",
       action: "clear",
-      metadata: { removedCount: removed },
+      trackName: current?.title,
+      metadata: {
+        trackTitle: current?.title,
+        reason: "user",
+        countCleared: removed,
+        removedCount: removed,
+      },
     });
     this.notifyStateChange();
     return removed;

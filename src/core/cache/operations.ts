@@ -28,6 +28,7 @@ export interface LibraryOperationResult {
   updated?: boolean;
   error?: "EXISTS";
   completed: number;
+  completedTracks: ProviderTrack[];
   errors: number;
 }
 export interface LibraryActor {
@@ -91,6 +92,7 @@ export async function addTrackToLibrary(
         updated: false,
         error: "EXISTS",
         completed: 0,
+        completedTracks: [],
         errors: 0,
       };
     }
@@ -123,7 +125,7 @@ export async function addTrackToLibrary(
           signal,
         ))
       ) {
-        return { added: false, completed: 0, errors: 1 };
+        return { added: false, completed: 0, completedTracks: [], errors: 1 };
       }
       // only create track in db if download succeeds
       checkDownloadSignal(signal, "database_write");
@@ -137,6 +139,7 @@ export async function addTrackToLibrary(
         added: !existingTrack,
         updated: !!existingTrack,
         completed: 1,
+        completedTracks: [track],
         errors: 0,
       };
     } catch (_err) {
@@ -146,6 +149,7 @@ export async function addTrackToLibrary(
         added: false,
         updated: false,
         completed: 0,
+        completedTracks: [],
         errors: 1,
       };
     }
@@ -158,7 +162,7 @@ export async function deleteTrackFromLibrary(guildId: string, int_id: number) {
   await removeDownload(guildId, trackRecord.id);
   await removeDownload("global", trackRecord.id);
   tracks.delete(int_id);
-  return { title: trackRecord.title };
+  return trackRecord;
 }
 
 export async function addPlaylistToLibrary(
@@ -176,12 +180,16 @@ export async function addPlaylistToLibrary(
     } else {
       playlists.create(playlistData);
     }
+    const downloaded = new Set<ProviderTrack>();
     const { completed, errors } = await downloadPlaylist(
       guildId,
       playlistData,
       provider,
       onProgress,
-      recordDownload(guildId, actor),
+      (track) => {
+        downloaded.add(track);
+        recordDownload(guildId, actor)(track);
+      },
       actor,
       signal,
     );
@@ -189,6 +197,7 @@ export async function addPlaylistToLibrary(
       added: !playlistExists,
       updated: playlistExists,
       completed,
+      completedTracks: playlistData.tracks.filter((track) => downloaded.delete(track)),
       errors,
     };
   });
@@ -233,6 +242,8 @@ export async function updatePlaylistInLibrary(
 }
 
 export async function deletePlaylistFromLibrary(guildId: string, playlist_int_id: number) {
+  const playlist = playlists.getInfo(playlist_int_id);
+  if (!playlist) return;
   const trackRecords = tracks.inPlaylist(playlist_int_id);
   const rmPromises = trackRecords.flatMap((t) => [
     removeDownload(guildId, t.id),
@@ -240,5 +251,10 @@ export async function deletePlaylistFromLibrary(guildId: string, playlist_int_id
   ]);
   await Promise.all(rmPromises);
 
-  return playlists.delete(playlist_int_id);
+  return {
+    ...playlists.delete(playlist_int_id),
+    providerId: playlist.providerId,
+    url: playlist.url,
+    tracks: trackRecords,
+  };
 }

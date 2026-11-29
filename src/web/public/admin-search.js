@@ -31,6 +31,8 @@
       if (!append) rows.replaceChildren();
       for (const event of data.events) {
         const row = document.createElement("tr");
+        if (["command_error", "player_error"].includes(event.event_type))
+          row.classList.add("border-start", "border-danger");
         for (const value of [
           new Date(event.created_at).toISOString(),
           event.guild_id,
@@ -43,6 +45,12 @@
           cell.textContent = value ?? "—";
           row.append(cell);
         }
+        const details = document.createElement("td");
+        details.className = "event-details";
+        // This fragment is rendered by event-metadata.ejs with escaped values.
+        if (typeof event.metadataHtml === "string") details.innerHTML = event.metadataHtml;
+        else details.textContent = "—";
+        row.append(details);
         rows.append(row);
       }
       before = data.nextBefore;

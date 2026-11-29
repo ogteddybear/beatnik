@@ -1,14 +1,21 @@
 import { getOrCreateSession } from "@/core/manager";
+import { editCommandReply } from "@/discord/command-reply";
 import { createDebouncedProgress } from "@/discord/download-progress";
 import { getOrCreateVoiceSession } from "@/discord/manager";
 import { getAddedToQueueMessage, requireVoiceChannel } from "@/discord/messaging";
 import type { ProviderTrack } from "@/providers";
 import type { ChatInputCommandInteraction } from "discord.js";
 
+interface QueueOptions {
+  shuffle?: boolean;
+  playNext?: boolean;
+  onQueued?: (tracks: ProviderTrack[]) => void;
+}
+
 export async function enqueueAndPlay(
   interaction: ChatInputCommandInteraction,
   queries: string[],
-  options: { shuffle?: boolean; playNext?: boolean } = {},
+  options: QueueOptions = {},
 ) {
   const guildId = interaction.guildId;
   if (!guildId) return;
@@ -32,6 +39,7 @@ export async function enqueueAndPlay(
       shuffle,
       playNext,
       interaction.user.username,
+      { source: "command", command: interaction.commandName },
     );
     allTracksQueued.push(...tracks);
   }
@@ -40,8 +48,8 @@ export async function enqueueAndPlay(
     player.queue.shuffle();
   }
 
-  // interaction is already deferred
-  await interaction.editReply({
+  options.onQueued?.(allTracksQueued);
+  await editCommandReply(interaction, {
     content: getAddedToQueueMessage(allTracksQueued, player.isPlaying, playNext, shuffle),
   });
 
@@ -61,7 +69,7 @@ export function createDownloadProgressHandler(interaction: ChatInputCommandInter
 export async function enqueueTracksAndPlay(
   interaction: ChatInputCommandInteraction,
   tracks: ProviderTrack[],
-  options: { shuffle?: boolean; playNext?: boolean } = {},
+  options: QueueOptions = {},
 ) {
   if (!interaction.guildId) return;
   const voiceChannel = await requireVoiceChannel(interaction);
@@ -77,8 +85,10 @@ export async function enqueueTracksAndPlay(
     options.shuffle,
     options.playNext,
     interaction.user.username,
+    { source: "command", command: interaction.commandName },
   );
-  await interaction.editReply({
+  options.onQueued?.(queued);
+  await editCommandReply(interaction, {
     content: getAddedToQueueMessage(
       queued,
       player.isPlaying,

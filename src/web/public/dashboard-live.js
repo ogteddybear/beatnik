@@ -554,6 +554,8 @@
   function eventRow(event) {
     const row = document.createElement("tr");
     row.dataset.eventId = event.id;
+    if (["command_error", "player_error"].includes(event.eventType))
+      row.classList.add("border-start", "border-danger");
     for (const [index, value] of [
       event.time,
       event.username || event.user,
@@ -568,7 +570,11 @@
         badge.dataset.kind = index === 2 ? event.eventType : "download";
         badge.textContent = value;
         cell.append(badge);
+      } else if (index === 4 && typeof event.metadataHtml === "string") {
+        // This fragment is rendered by event-metadata.ejs with escaped values.
+        cell.innerHTML = event.metadataHtml;
       } else cell.textContent = value;
+      if (index === 4) cell.classList.add("event-details");
       if (index === 1 && event.userId) {
         const subtitle = document.createElement("small");
         subtitle.className = "text-secondary d-block";

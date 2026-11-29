@@ -34,6 +34,7 @@ import { proxyImageUrl } from "../utils/image-proxy";
 import { EVENTS_CSV_HEADER, eventCsvRow } from "./events-csv";
 import { mountEventsStream } from "./events-stream";
 import { mountFinalPanel } from "./final-panel";
+import { parseEventMetadata } from "./format-metadata";
 import { mountGuildManagement } from "./guild-management";
 import { mountImageProxy } from "./image-proxy";
 import {
@@ -294,6 +295,17 @@ export function createWebServer(
   app.disable("x-powered-by");
   app.set("view engine", "ejs");
   app.set("views", path.join(process.cwd(), "src", "web", "views"));
+  const renderEventMetadata = (raw: string | null, detailsId: string) =>
+    new Promise<string>((resolve, reject) => {
+      app.render(
+        "event-metadata",
+        { metadata: parseEventMetadata(raw), detailsId },
+        (error, html) => {
+          if (error) reject(error);
+          else resolve(html);
+        },
+      );
+    });
   app.get("/favicon.ico", (_req, res) => res.redirect(302, "/static/icon.svg"));
   app.use(
     "/static",
@@ -523,7 +535,7 @@ export function createWebServer(
       return res.status(502).send("Server statistics are temporarily unavailable.");
     }
   });
-  app.get("/api/admin/search", (req, res) => {
+  app.get("/api/admin/search", async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     if (!req.isAuthenticated() || !isDashboardUser(req.user)) return res.sendStatus(401);
     if (req.user.id !== ADMIN_USER_ID) return res.sendStatus(403);
@@ -540,7 +552,16 @@ export function createWebServer(
         (typeof req.query.before !== "string" || !/^\d+$/.test(req.query.before)))
     )
       return res.sendStatus(400);
-    return res.json(searchEvents(q.trim(), before));
+    const { events, nextBefore } = searchEvents(q.trim(), before);
+    return res.json({
+      events: await Promise.all(
+        events.map(async ({ metadata, ...event }) => ({
+          ...event,
+          metadataHtml: await renderEventMetadata(metadata, `search-details-${event.id}`),
+        })),
+      ),
+      nextBefore,
+    });
   });
   app.get("/dashboard", async (req, res) => {
     if (!req.isAuthenticated() || !isDashboardUser(req.user)) return res.redirect("/");
@@ -819,11 +840,11 @@ export function createWebServer(
               applied = !player.isPaused || player.resume(id, username);
               break;
             case "skip":
-              await player.skip(id, undefined, username);
+              await player.skip(id, undefined, username, { source: "web", command: "web:skip" });
               applied = true;
               break;
             case "stop":
-              await player.stop(id, username);
+              await player.stop(id, username, "user", { source: "web", command: "web:stop" });
               applied = true;
               break;
           }
@@ -833,7 +854,14 @@ export function createWebServer(
             .status(409)
             .json({ error: "The player is busy or changing tracks. Please try again." });
         return res.json({ player: getGuildPlayerState(req.params.guildId) });
-      } catch {
+      } catch (error) {
+        session.player.recordPlaybackError(
+          "control",
+          error,
+          session.player.queue.nowPlaying,
+          { source: "web", command: `web:${action}` },
+          { userId: id, username },
+        );
         return res.status(503).json({ error: "The player action could not be applied." });
       }
     },
@@ -934,7 +962,7 @@ export function createWebServer(
       return res.json(await storageView(req.params.guildId));
     },
   );
-  app.get("/api/admin/guilds/:guildId/events", (req, res) => {
+  app.get("/api/admin/guilds/:guildId/events", async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     if (!req.isAuthenticated() || !isDashboardUser(req.user)) return res.sendStatus(401);
     if (req.user.id !== ADMIN_USER_ID) return res.sendStatus(403);
@@ -946,22 +974,25 @@ export function createWebServer(
       return res.sendStatus(400);
     const page = guildEventPage(req.params.guildId, filters, { before, since });
     return res.json({
-      events: page.events.map((event) => ({
-        id: event.id,
-        time: new Date(event.created_at).toISOString(),
-        user:
-          event.username ??
-          (event.user_id
-            ? (client.users.cache.get(event.user_id)?.username ?? event.user_id)
-            : "System"),
-        username: event.username,
-        trackName: event.track_name,
-        userId: event.user_id,
-        eventType: event.event_type,
-        action: event.action,
-        // Only these structured fields are recorded; never expose arbitrary legacy metadata.
-        details: safeEventDetails(event.metadata),
-      })),
+      events: await Promise.all(
+        page.events.map(async (event) => ({
+          id: event.id,
+          time: new Date(event.created_at).toISOString(),
+          user:
+            event.username ??
+            (event.user_id
+              ? (client.users.cache.get(event.user_id)?.username ?? event.user_id)
+              : "System"),
+          username: event.username,
+          trackName: event.track_name,
+          userId: event.user_id,
+          eventType: event.event_type,
+          action: event.action,
+          // Only these structured fields are recorded; never expose arbitrary legacy metadata.
+          details: safeEventDetails(event.metadata),
+          metadataHtml: await renderEventMetadata(event.metadata, `activity-details-${event.id}`),
+        })),
+      ),
       hasMore: page.hasMore,
     });
   });

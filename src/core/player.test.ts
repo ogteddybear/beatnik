@@ -87,9 +87,18 @@ test("enqueue records per-track requests and successful stream handoffs record p
     assert.equal(guildStats.get("guild-a").plays, 0);
     assert.equal(guildStats.get("guild-a").skips, 0);
 
-    await player.enqueue("one", "user");
-    player.onStream = async (playingTrack) => {
+    const { downloadToCache } = await import("./cache/disk");
+    assert(await downloadToCache("global", "one", Readable.from(["cached audio"])));
+    await player.enqueue("one", "user", false, false, undefined, {
+      source: "web",
+      command: "web:load",
+    });
+    player.onStream = async (playingTrack, stream) => {
       assert.equal(playingTrack.id, "one");
+      assert.equal(
+        await stream.toArray().then((chunks) => Buffer.concat(chunks).toString()),
+        "cached audio",
+      );
     };
     await player.play();
     assert.equal(guildStats.get("guild-a").requests, 3);
@@ -100,6 +109,25 @@ test("enqueue records per-track requests and successful stream handoffs record p
       (event) => event.action === "request" && event.username === "Listener",
     );
     assert.equal(requestEvent?.track_name, "two");
+    assert.deepEqual(JSON.parse(requestEvent?.metadata ?? "{}"), {
+      trackTitle: "two",
+      provider: "test",
+      providerId: "test",
+      duration: 10,
+      source: "command",
+      cached: false,
+      trackId: "two",
+    });
+    for (const action of ["request", "play"]) {
+      const event = getLatestEvents().find(
+        (item) => item.action === action && item.track_name === "one",
+      );
+      assert(event);
+      const metadata = JSON.parse(event.metadata ?? "{}");
+      assert.equal(metadata.source, "web");
+      assert.equal(metadata.cached, true);
+      assert.equal(metadata.duration, 10);
+    }
     assert.equal(
       getLatestEvents().filter((event) => event.event_type === "player_error").length,
       2,
@@ -111,6 +139,12 @@ test("enqueue records per-track requests and successful stream handoffs record p
     );
     await player.skip("user");
     assert.equal(guildStats.get("guild-a").skips, 1);
+    const skip = getLatestEvents().find((event) => event.action === "skip");
+    assert.deepEqual(JSON.parse(skip?.metadata ?? "{}"), {
+      trackTitle: "one",
+      reason: "user",
+      trackId: "one",
+    });
     await player.enqueue("unplayable", "user");
     await player.play();
     assert.equal(
@@ -120,6 +154,12 @@ test("enqueue records per-track requests and successful stream handoffs record p
       1,
     );
     assert.equal(guildStats.get("guild-a").skips, 1);
+    const unplayable = getLatestEvents().find((event) => event.action === "unplayable");
+    const failure = JSON.parse(unplayable?.metadata ?? "{}");
+    assert.equal(failure.errorClass, "Error");
+    assert.match(failure.errorMessage, /UNPLAYABLE/);
+    assert.equal(failure.trackTitle, "unplayable");
+    assert.equal(failure.command, "playback");
     await player.stop("user");
     assert.equal(guildStats.get("guild-a").stops, 1);
     player.queue.tracks = [
@@ -129,6 +169,13 @@ test("enqueue records per-track requests and successful stream handoffs record p
     player.queue.currentIndex = 0;
     assert.equal(player.clear("user", "Listener"), 1);
     assert.equal(player.queue.nowPlaying?.id, "current");
+    const clear = getLatestEvents().find((event) => event.action === "clear");
+    assert.deepEqual(JSON.parse(clear?.metadata ?? "{}"), {
+      trackTitle: "current",
+      reason: "user",
+      countCleared: 1,
+      removedCount: 1,
+    });
     let volume = 100;
     player.onVolume = (value) => {
       volume = value;

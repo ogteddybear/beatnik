@@ -1,3 +1,5 @@
+import { logEvent } from "@/core/db/guild-events";
+import { libraryTrackMetadata } from "@/core/event-metadata";
 import type { CommandExecuter } from "@/discord/commands";
 import { requireVoiceChannel } from "@/discord/messaging";
 import { getPlayerControlSession } from "@/discord/player-buttons";
@@ -12,6 +14,7 @@ export async function removeQueueWithInteraction(
     await interaction.reply({ content: "Use /remove in a server.", flags: MessageFlags.Ephemeral });
     return;
   }
+  const guildId = interaction.guildId;
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   const channel = await requireVoiceChannel(interaction);
   if (!channel) return;
@@ -36,6 +39,26 @@ export async function removeQueueWithInteraction(
       interaction.user.id,
       interaction.user.username,
     );
+    if (removed) {
+      try {
+        logEvent({
+          guildId,
+          userId: interaction.user.id,
+          username: interaction.user.username,
+          eventType: "library",
+          action: "remove",
+          trackId: removed.id,
+          trackName: removed.title,
+          metadata: {
+            ...libraryTrackMetadata([removed], "single_track"),
+            position,
+            target: "queue",
+          },
+        });
+      } catch {
+        console.error("Unable to record library removal event.");
+      }
+    }
     await interaction.editReply(
       removed
         ? `Removed ${inlineCode(removed.title.slice(0, 200))} from position ${position}.`

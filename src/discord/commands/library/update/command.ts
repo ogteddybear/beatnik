@@ -1,6 +1,7 @@
 import { updatePlaylistInLibrary } from "@/core/cache/operations";
 import { logEvent } from "@/core/db/guild-events";
 import { playlists } from "@/core/db/playlist";
+import { editCommandReply, startChannelReply } from "@/discord/command-reply";
 import type { AutocompleteHandler, CommandExecuter } from "@/discord/commands";
 import { createDownloadProgressHandler } from "@/discord/playback";
 import type { ChatInputCommandInteraction } from "discord.js";
@@ -18,7 +19,7 @@ export async function updatePlaylistWithInteraction(
     { userId: interaction.user.id, username: interaction.user.username },
   );
   if (!update || !update.operation) {
-    await interaction.editReply("Something went wrong.");
+    await editCommandReply(interaction, "Something went wrong.");
   } else {
     if (update.operation.completed > 0) {
       try {
@@ -37,7 +38,8 @@ export async function updatePlaylistWithInteraction(
         console.error("Unable to record library event:", error);
       }
     }
-    await interaction.editReply(
+    await editCommandReply(
+      interaction,
       `Updated ${update.operation.completed} tracks (${update.operation.errors} errors) in \`${update.playlistData.title}\``,
     );
   }
@@ -63,20 +65,17 @@ export const execute: CommandExecuter = async (interaction) => {
 
   const subcommand = interaction.options.getSubcommand();
 
-  await interaction.deferReply();
-
   const playlistIntIds = [];
 
   if (subcommand === "playlist") {
-    await interaction.editReply("Getting fresh playlist data...");
     playlistIntIds.push(interaction.options.getInteger("playlist", true));
   }
 
   if (subcommand === "all") {
     const allPlaylists = playlists.all();
-    await interaction.editReply(`Updating all playlists (${allPlaylists.length} total)...`);
     playlistIntIds.push(...allPlaylists.map((pl) => pl.int_id));
   }
+  await startChannelReply(interaction, `Updating ${playlistIntIds.length} playlist(s)...`);
 
   for (const playlistIntId of playlistIntIds) {
     await updatePlaylistWithInteraction(playlistIntId, interaction);

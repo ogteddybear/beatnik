@@ -127,6 +127,14 @@
   overflow-wrap: normal;
   white-space: nowrap;
 }
+td.event-details {
+  min-width: 10rem;
+  max-width: 24rem;
+  overflow-wrap: anywhere;
+}
+.event-details dd {
+  min-width: 0;
+}
 .statistics-summary-metric {
   min-width: 0;
   overflow-wrap: anywhere;

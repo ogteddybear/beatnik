@@ -1,24 +1,35 @@
 import { config } from "@/core/config";
 import { logEvent } from "@/core/db/guild-events";
+import { eventText } from "@/core/event-metadata";
 import { getSession } from "@/core/manager";
 import { log } from "@/shared";
 import { generateDependencyReport } from "@discordjs/voice";
-import type {
-  Interaction,
-  InteractionEditReplyOptions,
-  InteractionReplyOptions,
-  VoiceState,
-} from "discord.js";
-import { Client, Events, GatewayIntentBits } from "discord.js";
+import type { CommandInteractionOption, Interaction, VoiceState } from "discord.js";
+import { Client, Events, GatewayIntentBits, MessageFlags } from "discord.js";
 
+import { editCommandReply, isExpiredInteraction, recordCommandError } from "./command-reply";
 import { commandList } from "./commands";
 import { deployCommands } from "./commands/deploy-commands";
-import { errorReply } from "./messaging";
 import { welcomeGuild } from "./onboarding";
 import { handlePlayerButton } from "./player-buttons";
 import { startPresenceLifecycle } from "./presence";
 
-async function handleInteraction(interaction: Interaction) {
+interface CommandArguments {
+  [name: string]: string | number | boolean | CommandArguments;
+}
+
+function commandArguments(options: readonly CommandInteractionOption[]): CommandArguments {
+  return Object.fromEntries(
+    options.map(({ name, options, value }) => [
+      name,
+      typeof value === "string"
+        ? eventText(value, 200)
+        : (value ?? commandArguments(options ?? [])),
+    ]),
+  );
+}
+
+export async function handleInteraction(interaction: Interaction) {
   if (interaction.isButton()) {
     try {
       await handlePlayerButton(interaction);
@@ -32,24 +43,8 @@ async function handleInteraction(interaction: Interaction) {
     if (!command?.autocomplete) return;
     try {
       await command.autocomplete(interaction);
-    } catch (err) {
-      console.error(err);
-      if (interaction.guildId) {
-        try {
-          logEvent({
-            guildId: interaction.guildId,
-            userId: interaction.user.id,
-            username: interaction.user.username,
-            eventType: "command_error",
-            action: "autocomplete",
-            metadata: {
-              command: interaction.commandName,
-            },
-          });
-        } catch (logError) {
-          console.error("Unable to record autocomplete error event:", logError);
-        }
-      }
+    } catch (error) {
+      await recordCommandError(interaction, error, {}, "autocomplete");
     }
   }
 
@@ -70,6 +65,7 @@ async function handleInteraction(interaction: Interaction) {
           username: interaction.user.username,
           eventType: "command",
           action: interaction.commandName,
+          metadata: { arguments: commandArguments(interaction.options.data) },
         });
       } catch (logError) {
         console.error("Unable to record command event:", logError);
@@ -78,32 +74,17 @@ async function handleInteraction(interaction: Interaction) {
     try {
       await command.execute(interaction);
     } catch (err) {
-      console.error(err);
-      if (interaction.guildId) {
-        try {
-          logEvent({
-            guildId: interaction.guildId,
-            userId: interaction.user.id,
-            username: interaction.user.username,
-            eventType: "command_error",
-            action: interaction.commandName,
-            metadata: {
-              errorName: err instanceof Error ? err.name : "UnknownError",
-            },
-          });
-        } catch (logError) {
-          console.error("Unable to record command error event:", logError);
+      await recordCommandError(interaction, err);
+      if (isExpiredInteraction(err)) return;
+      const content = "Something went wrong while running this command. Please try again.";
+      try {
+        if (interaction.deferred || interaction.replied) {
+          await editCommandReply(interaction, { content });
+        } else {
+          await interaction.reply({ content, flags: MessageFlags.Ephemeral });
         }
-      }
-      if (interaction.deferred) {
-        await interaction.editReply(errorReply(err, false) as InteractionEditReplyOptions);
-      } else {
-        await interaction.reply(
-          errorReply(
-            err,
-            interaction.commandName === "spotify" || (interaction.ephemeral ?? false),
-          ) as InteractionReplyOptions,
-        );
+      } catch (replyError) {
+        await recordCommandError(interaction, replyError);
       }
     }
   }
@@ -147,6 +128,7 @@ export async function startDiscord() {
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
   });
+  client.on(Events.Error, (error) => console.error(`Discord client error: ${error.name}`));
 
   client.on(Events.ClientReady, async () => {
     startPresenceLifecycle(client);

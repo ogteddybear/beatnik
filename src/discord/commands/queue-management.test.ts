@@ -1,4 +1,5 @@
 import type { ChatInputCommandInteraction } from "discord.js";
+import { ApplicationCommandOptionType } from "discord.js";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -23,6 +24,7 @@ test("remove command uses the voice mutex and history responds with safe guild-s
     const { builder: removeBuilder } = await import("./remove/builder");
     const { builder: libraryBuilder } = await import("./library/remove/builder");
     const { commandList } = await import("./index");
+    const { handleInteraction } = await import("../client");
     const remove = await import("./remove/command");
     assert.equal(commandList.remove.execute, remove.execute);
     assert.equal(commandList.history.execute, history.execute);
@@ -102,6 +104,53 @@ test("remove command uses the voice mutex and history responds with safe guild-s
       ["current"],
     );
     assert.match(replies.at(-1) ?? "", /Removed.*upcoming/);
+    const removal = db
+      .prepare<[], { metadata: string }>(
+        "SELECT metadata FROM GuildEvents WHERE event_type = 'library' AND action = 'remove'",
+      )
+      .get();
+    assert.deepEqual(JSON.parse(removal?.metadata ?? "{}"), {
+      provider: "test",
+      source: "single_track",
+      trackCount: 1,
+      trackTitles: ["upcoming"],
+      totalDuration: 60,
+      position: 2,
+      target: "queue",
+      trackId: "upcoming",
+    });
+    const longName = "a".repeat(210);
+    await handleInteraction({
+      ...interaction,
+      isButton: () => false,
+      isAutocomplete: () => false,
+      isChatInputCommand: () => true,
+      commandName: "load",
+      options: {
+        data: [
+          {
+            type: ApplicationCommandOptionType.Subcommand,
+            name: "custom",
+            options: [
+              { type: ApplicationCommandOptionType.String, name: "name", value: longName },
+              { type: ApplicationCommandOptionType.Boolean, name: "shuffle", value: false },
+            ],
+          },
+        ],
+        getSubcommand: () => "custom",
+        getBoolean: () => false,
+        getString: () => longName,
+      },
+      editReply: async () => ({ edit: async () => undefined }),
+    } as unknown as ChatInputCommandInteraction);
+    const command = db
+      .prepare<[], { metadata: string }>(
+        "SELECT metadata FROM GuildEvents WHERE event_type = 'command' AND action = 'load'",
+      )
+      .get();
+    assert.deepEqual(JSON.parse(command?.metadata ?? "{}"), {
+      arguments: { custom: { name: longName.slice(0, 200), shuffle: false } },
+    });
     logEvent({
       guildId: "guild",
       eventType: "player",

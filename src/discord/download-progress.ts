@@ -1,8 +1,13 @@
 import type { ChatInputCommandInteraction } from "discord.js";
 
+import { editCommandReply } from "./command-reply";
+
 /** Throttle milestones, serialize edits, and always attempt the terminal reply. */
-export function createDebouncedProgress(interaction: ChatInputCommandInteraction, now = Date.now) {
-  let lastEdit = -Infinity;
+export function createDebouncedProgress(
+  interaction: ChatInputCommandInteraction,
+  now = Date.now,
+  lastEdit = -Infinity,
+) {
   let finished = false;
   let pending = Promise.resolve();
   return (text: string, terminal = false): Promise<void> => {
@@ -15,7 +20,7 @@ export function createDebouncedProgress(interaction: ChatInputCommandInteraction
         await Promise.race([
           Promise.resolve()
             .then(() =>
-              interaction.editReply({
+              editCommandReply(interaction, {
                 content: text,
                 allowedMentions: { parse: [] },
               }),

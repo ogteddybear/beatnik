@@ -2,6 +2,7 @@ import { deletePlaylistFromLibrary, deleteTrackFromLibrary } from "@/core/cache/
 import { logEvent } from "@/core/db/guild-events";
 import { playlists } from "@/core/db/playlist";
 import { tracks } from "@/core/db/track";
+import { libraryPlaylistSource, libraryTrackMetadata } from "@/core/event-metadata";
 import type { AutocompleteHandler, CommandExecuter } from "@/discord/commands";
 import { removeQueueWithInteraction } from "@/discord/commands/remove/command";
 import { inlineCode } from "discord.js";
@@ -45,7 +46,14 @@ export const execute: CommandExecuter = async (interaction) => {
           username: interaction.user.username,
           eventType: "library",
           action: "remove",
-          metadata: { libraryRecordId: int_id },
+          metadata: {
+            libraryRecordId: int_id,
+            ...libraryTrackMetadata(
+              operation.tracks,
+              libraryPlaylistSource(operation.url),
+              operation.providerId,
+            ),
+          },
         });
       } catch (error) {
         console.error("Unable to record library event:", error);
@@ -70,14 +78,19 @@ export const execute: CommandExecuter = async (interaction) => {
           trackName: removedTrack.title,
           eventType: "library",
           action: "remove",
-          metadata: { libraryRecordId: int_id },
+          metadata: {
+            libraryRecordId: int_id,
+            ...libraryTrackMetadata([removedTrack], "single_track"),
+          },
         });
       } catch (error) {
         console.error("Unable to record library event:", error);
       }
     }
     await interaction.reply({
-      content: `${inlineCode(removedTrack?.title ?? "")} was removed.`,
+      content: removedTrack
+        ? `${inlineCode(removedTrack.title)} was removed.`
+        : "No saved track found.",
     });
   } else {
     throw new Error("Unknown subcommand");

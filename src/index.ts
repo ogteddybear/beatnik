@@ -10,6 +10,7 @@ import { initProviders, prepareSessionShutdown } from "./core/manager";
 import { startDiscord } from "./discord/client";
 import { destroyAllVoiceSessions } from "./discord/manager";
 import { restoreSessions } from "./discord/restore-sessions";
+import { installProcessErrorHandlers } from "./process-errors";
 import { createWebServer } from "./web/server";
 
 const pkg = fs.readFileSync(path.join(".", "package.json"), "utf-8");
@@ -33,6 +34,7 @@ const server = app.listen(port, "0.0.0.0", () => {
   console.log(`Web dashboard listening on port ${port}`);
 });
 startEventArchiver();
+installProcessErrorHandlers();
 let stopping = false;
 const shutdown = () => {
   if (stopping) return;

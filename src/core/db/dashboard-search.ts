@@ -4,9 +4,9 @@ import { EVENT_HISTORY, type GuildEvent } from "./guild-events";
 export function searchEvents(query: string, before = Number.MAX_SAFE_INTEGER) {
   const pattern = `%${query.replace(/[\\%_]/g, (value) => `\\${value}`)}%`;
   const rows = db
-    .prepare<[number, string, string, string], Omit<GuildEvent, "metadata" | "user_id">>(
+    .prepare<[number, string, string, string], Omit<GuildEvent, "user_id">>(
       `
-    SELECT id, guild_id, username, track_name, event_type, action, created_at
+    SELECT id, guild_id, username, track_name, event_type, action, created_at, metadata
     FROM ${EVENT_HISTORY}
     WHERE id < ? AND (username LIKE ? ESCAPE '\\' OR track_name LIKE ? ESCAPE '\\' OR action LIKE ? ESCAPE '\\')
     ORDER BY id DESC LIMIT 51

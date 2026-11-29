@@ -1,21 +1,18 @@
 import type { QueuedTrack } from "@/core/queue";
-import type {
-  CommandInteraction,
-  InteractionEditReplyOptions,
-  InteractionReplyOptions,
-} from "discord.js";
+import type { ChatInputCommandInteraction, InteractionReplyOptions } from "discord.js";
 import { MessageFlags, bold, italic, userMention } from "discord.js";
 import { EmbedBuilder } from "discord.js";
 
 import { proxyImageUrl } from "../utils/image-proxy";
+import { editCommandReply } from "./command-reply";
 
-export async function requireVoiceChannel(interaction: CommandInteraction) {
+export async function requireVoiceChannel(interaction: ChatInputCommandInteraction) {
   const requestingUserId = interaction.user.id;
   const requestingMember = interaction.guild?.members.cache.get(requestingUserId);
   if (!requestingMember) throw new Error("No guild member found for this user.");
   const voiceChannel = requestingMember.voice.channel;
   if (!voiceChannel) {
-    await interaction.editReply("Please join a voice channel first!");
+    await editCommandReply(interaction, "Please join a voice channel first!");
     return null;
   }
   return voiceChannel;
@@ -110,14 +107,6 @@ function ephemeral(content: string): InteractionReplyOptions {
 export const noQueueReply: InteractionReplyOptions = ephemeral(
   "No queue currently exists. Start playing something!",
 );
-
-export const errorReply = (
-  err: unknown,
-  isEphemeral = true,
-): InteractionReplyOptions | InteractionEditReplyOptions => {
-  const message = `Something went wrong! Tell someone with authority about the following error message: \`\`\`${err}\`\`\``;
-  return isEphemeral ? ephemeral(message) : { content: message };
-};
 
 export function drawProgressBar(total: number, current: number, width = 50) {
   const clamped = current >= total ? total : current;

@@ -203,30 +203,18 @@ export class VoiceSession {
             name: "LIVE",
             message: `Guild ${this.guildId}: live audio failed: ${err.message}`,
           });
-          void corePlayer.finish(true);
+          corePlayer.recordPlaybackError("voice", err, undefined, {
+            source: "command",
+            command: "live",
+          });
+          void corePlayer.finish(true).catch(console.error);
         }
         return;
       }
       this.trackFailed = true;
       const track = corePlayer.queue.nowPlaying;
       if (track) {
-        try {
-          logEvent({
-            guildId: this.guildId,
-            userId: track.addedBy,
-            username: track.addedByUsername,
-            eventType: "player_error",
-            action: "voice",
-            trackId: track.id,
-            trackName: track.title,
-            metadata: {
-              providerId: track.providerId,
-              errorName: err.name,
-            },
-          });
-        } catch (logError) {
-          console.error("Unable to record voice error event:", logError);
-        }
+        corePlayer.recordPlaybackError("voice", err, track);
         corePlayer.onError?.(track, err);
       }
     });

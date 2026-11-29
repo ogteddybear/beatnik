@@ -1,3 +1,4 @@
+import { type PlaybackOrigin, playerTrackMetadata } from "../event-metadata";
 import { db } from "./client";
 import { logEvent } from "./guild-events";
 
@@ -20,7 +21,14 @@ const recordRequests = db.transaction(
   (
     guildId: string,
     userId: string,
-    requestedTracks: { id: string; title?: string; providerId?: string }[],
+    requestedTracks: {
+      id: string;
+      title?: string;
+      providerId?: string;
+      length?: number;
+      origin?: PlaybackOrigin;
+      cached?: boolean;
+    }[],
     username?: string,
   ) => {
     const now = Date.now();
@@ -33,7 +41,7 @@ const recordRequests = db.transaction(
         action: "request",
         trackId: track.id,
         trackName: track.title,
-        metadata: { providerId: track.providerId },
+        metadata: playerTrackMetadata(track, track.origin, track.cached ?? false),
       });
       trackRequest.run(guildId, track.id, now);
     }

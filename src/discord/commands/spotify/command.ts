@@ -1,6 +1,11 @@
 import { isProviderEnabled } from "@/core/db/bot-settings";
 import { spotifyUsers } from "@/core/db/spotify-users";
 import { providers } from "@/core/manager";
+import {
+  editCommandReply,
+  isExpiredInteraction,
+  recordCommandError,
+} from "@/discord/command-reply";
 import type { AutocompleteHandler, CommandExecuter } from "@/discord/commands";
 import { requireVoiceChannel } from "@/discord/messaging";
 import { enqueueTracksAndPlay } from "@/discord/playback";
@@ -134,7 +139,12 @@ export async function handleSpotifyCommand(
     }
     await interaction.editReply("Unknown Spotify action.");
   } catch (error) {
-    await interaction.editReply(
+    if (isExpiredInteraction(error)) {
+      await recordCommandError(interaction, error);
+      return;
+    }
+    await editCommandReply(
+      interaction,
       error instanceof SpotifyApiError && error.status === 401
         ? SPOTIFY_LINK_MESSAGE
         : "Spotify is temporarily unavailable or playlist access was denied. Try again later or run /spotify link.",

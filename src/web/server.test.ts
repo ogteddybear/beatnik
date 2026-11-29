@@ -515,6 +515,12 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
         ["request", "play"],
       );
       assert.equal(eventBody.events[0].details, "trackId: track-one");
+      assert.match(eventBody.events[0].metadataHtml, /Track Id[\s\S]*track-one/);
+      const searchBody = await (
+        await request("/api/admin/search?q=Recorded%20song", ownerCookie)
+      ).json();
+      assert.match(searchBody.events[0].metadataHtml, /Track Id[\s\S]*track-one/);
+      assert.equal(JSON.stringify(searchBody).includes("hide-me"), false);
       assert.equal(eventBody.events[0].user, "Recorded listener");
       assert.equal(eventBody.events[0].trackName, "Recorded song");
       assert.equal(JSON.stringify(eventBody).includes("hide-me"), false);
@@ -704,6 +710,7 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
       assert.match(csv, /Archived song/, "Export includes archived rows");
       assert.match(csv, /Song,""line""\nTwo/);
       assert.match(csv, /'=HYPERLINK/);
+      assert(csv.includes('"{""note"":""CSV""}"'), "Export keeps raw metadata JSON");
       const control = (body: unknown, cookie = memberCookie, guild = "managed", header = true) =>
         originalFetch(`${origin}/api/dashboard/guilds/${guild}/control`, {
           method: "POST",

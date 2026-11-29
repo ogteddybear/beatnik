@@ -1,6 +1,6 @@
 import type { ProviderTrack } from "@/providers/provider";
 import SoundCloud from "@zibot/scdl";
-import type { ChatInputCommandInteraction } from "discord.js";
+import { type ChatInputCommandInteraction, DiscordAPIError } from "discord.js";
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
@@ -59,17 +59,37 @@ test("/add returns a clean timeout when scdl.downloadTrack never resolves", asyn
   providers.unshift(provider);
   const replies: string[] = [];
   let deferred = false;
+  let webhookAvailable = false;
   let input = url;
+  let rejectChannelEdit = false;
   const interaction = {
+    commandName: "add",
     guildId: "guild",
     user: { id: "user", username: "Tester" },
     options: { getString: () => input },
     deferReply: async () => {
       deferred = true;
+      webhookAvailable = true;
     },
     editReply: async (value: string | { content: string }) => {
       assert(deferred);
+      if (!webhookAvailable) throw new Error("DiscordAPIError[50027]: Invalid Webhook Token");
+      webhookAvailable = false;
       replies.push(typeof value === "string" ? value : value.content);
+      return {
+        edit: async ({ content }: { content: string }) => {
+          if (rejectChannelEdit)
+            throw new DiscordAPIError(
+              { message: "Invalid Webhook Token", code: 50027 },
+              50027,
+              401,
+              "PATCH",
+              "https://discord.com/api/webhooks/id/test-secret",
+              {},
+            );
+          replies.push(content);
+        },
+      };
     },
   } as unknown as ChatInputCommandInteraction;
   try {
@@ -121,6 +141,22 @@ test("/add returns a clean timeout when scdl.downloadTrack never resolves", asyn
     await execute(interaction);
     assert.equal(replies.at(-1), "Added 1 tracks to the library.");
     assert(db.prepare("SELECT 1 FROM Track WHERE id = ?").get(id));
+    const added = db
+      .prepare<[], { metadata: string }>(
+        "SELECT metadata FROM GuildEvents WHERE event_type = 'library' AND action = 'add'",
+      )
+      .get();
+    assert(added);
+    assert.deepEqual(JSON.parse(added.metadata), {
+      providerId: "soundcloud",
+      trackId: id,
+      count: 1,
+      provider: "soundcloud",
+      source: "single_track",
+      trackCount: 1,
+      trackTitles: ["Test track"],
+      totalDuration: 10,
+    });
     await execute(interaction);
     assert.equal(replies.at(-1), "This track was already added.");
 
@@ -173,6 +209,16 @@ test("/add returns a clean timeout when scdl.downloadTrack never resolves", asyn
     await execute(interaction);
     assert.equal(deadlines.at(-1), 120_000);
     assert.equal(replies.at(-1), "Added 12 tracks to the library.");
+    const playlistAdd = db
+      .prepare<[], { metadata: string }>(
+        "SELECT metadata FROM GuildEvents WHERE event_type = 'library' AND action = 'add' ORDER BY id DESC",
+      )
+      .get();
+    assert(playlistAdd);
+    const playlistMetadata = JSON.parse(playlistAdd.metadata);
+    assert.equal(playlistMetadata.trackCount, 12);
+    assert.equal(playlistMetadata.totalDuration, 120);
+    assert.equal(playlistMetadata.trackTitles.length, 5);
     suffix = "-hung-";
     input = "https://soundcloud.com/test/sets/hung";
     deadlineMs = 30;
@@ -197,12 +243,20 @@ test("/add returns a clean timeout when scdl.downloadTrack never resolves", asyn
     input = "https://soundcloud.com/test/sets/reply-error";
     deadlineMs = 1000;
     download.mock.mockImplementation(async () => Readable.from(["audio"]));
-    Object.assign(interaction, {
-      editReply: async () => {
-        throw new Error("Invalid Webhook Token");
-      },
-    });
+    rejectChannelEdit = true;
     await assert.doesNotReject(execute(interaction));
+    const event = db
+      .prepare<[], { metadata: string }>(
+        "SELECT metadata FROM GuildEvents WHERE event_type = 'command_error' AND action = 'add' ORDER BY id DESC",
+      )
+      .get();
+    assert(event);
+    assert.deepEqual(JSON.parse(event.metadata), {
+      command: "add",
+      errorClass: "DiscordAPIError",
+      errorMessage: "Invalid Webhook Token",
+      code: 50027,
+    });
     assert((await readdir(path.join(directory, "guild"))).includes("p-reply-error-11.cache"));
   } finally {
     providers.splice(providers.indexOf(provider), 1);
