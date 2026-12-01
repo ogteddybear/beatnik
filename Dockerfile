@@ -65,6 +65,7 @@ RUN pnpm prune --prod \
 FROM gcr.io/distroless/nodejs24-debian13 AS prod
 WORKDIR /app
 ENV PATH="/usr/local/bin:/usr/bin:/bin"
+ENV NODE_OPTIONS="--max-http-header-size=65536"
 ENV DATABASE_URL="/app/library.db" \
     LIBRARY_PATH="/app/library" \
     NODE_ENV="production"
