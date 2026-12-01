@@ -79,16 +79,51 @@ export function prepareSessionShutdown() {
 }
 
 export const providers: Provider[] = [];
+let youtubeInitPending = false;
 
 export async function initProviders() {
-  const youtubeProvider = await YoutubeProvider.create(config.youtube);
-  const spotifyLinkResolver = SpotifyLinkResolver.createIfConfigured(youtubeProvider);
-  if (spotifyLinkResolver) providers.push(spotifyLinkResolver);
-  providers.push(new SoundCloudProvider());
-  providers.push(youtubeProvider);
-  if (config.useMockProvider) {
+  if (!providers.some((provider) => provider.id === "soundcloud")) {
+    providers.push(new SoundCloudProvider());
+  }
+  if (config.useMockProvider && !providers.some((provider) => provider.id === "mock")) {
     providers.unshift(new MockProvider());
   }
+
+  if (!youtubeInitPending && !providers.some((provider) => provider.id === "youtube")) {
+    youtubeInitPending = true;
+    let youtubeProvider: YoutubeProvider | undefined;
+    try {
+      youtubeProvider = await YoutubeProvider.create(config.youtube);
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      log({
+        component: "CORE",
+        name: "PLAYER",
+        level: "WARN",
+        message: `YouTube provider initialization failed: ${error.message}; continuing without YouTube and retrying in 60 seconds`,
+      });
+      console.error("[youtube-init] full error:", error.stack ?? error.message);
+      if (error.cause !== undefined) console.error("[youtube-init] cause:", error.cause);
+      setTimeout(() => {
+        youtubeInitPending = false;
+        if (shuttingDown) return;
+        initProviders().catch((retryError) => {
+          console.error("[youtube-init] retry failed:", retryError);
+        });
+      }, 60_000).unref();
+    }
+
+    if (youtubeProvider) {
+      youtubeInitPending = false;
+      const spotifyLinkResolver = SpotifyLinkResolver.createIfConfigured(youtubeProvider);
+      if (spotifyLinkResolver) {
+        const soundCloudIndex = providers.findIndex((provider) => provider.id === "soundcloud");
+        providers.splice(soundCloudIndex, 0, spotifyLinkResolver);
+      }
+      providers.push(youtubeProvider);
+    }
+  }
+
   log({
     component: "CORE",
     name: "PLAYER",
