@@ -30,6 +30,7 @@ export interface LibraryOperationResult {
   completed: number;
   completedTracks: ProviderTrack[];
   errors: number;
+  timedOut?: number;
 }
 export interface LibraryActor {
   userId: string;
@@ -83,7 +84,7 @@ export async function addTrackToLibrary(
   provider: Provider,
   actor?: LibraryActor,
 ): Promise<LibraryOperationResult> {
-  return withDownloadTimeout(1, async (signal) => {
+  return withDownloadTimeout(async (signal) => {
     // add track to db and save file
     const existingTrack = tracks.get(track.id);
     try {
@@ -172,35 +173,32 @@ export async function addPlaylistToLibrary(
   onProgress?: (track: ProviderTrack, index: number, total: number) => void | Promise<void>,
   actor?: LibraryActor,
 ): Promise<LibraryOperationResult> {
-  return withDownloadTimeout(playlistData.tracks.length, async (signal) => {
-    checkDownloadSignal(signal, "playlist");
-    const playlistExists = playlists.exists(playlistData.id);
-    if (playlistExists) {
-      playlists.update(playlistData);
-    } else {
-      playlists.create(playlistData);
-    }
-    const downloaded = new Set<ProviderTrack>();
-    const { completed, errors } = await downloadPlaylist(
-      guildId,
-      playlistData,
-      provider,
-      onProgress,
-      (track) => {
-        downloaded.add(track);
-        recordDownload(guildId, actor)(track);
-      },
-      actor,
-      signal,
-    );
-    return {
-      added: !playlistExists,
-      updated: playlistExists,
-      completed,
-      completedTracks: playlistData.tracks.filter((track) => downloaded.delete(track)),
-      errors,
-    };
-  });
+  const playlistExists = playlists.exists(playlistData.id);
+  if (playlistExists) {
+    playlists.update(playlistData);
+  } else {
+    playlists.create(playlistData);
+  }
+  const downloaded = new Set<ProviderTrack>();
+  const { completed, errors, timedOut } = await downloadPlaylist(
+    guildId,
+    playlistData,
+    provider,
+    onProgress,
+    (track) => {
+      downloaded.add(track);
+      recordDownload(guildId, actor)(track);
+    },
+    actor,
+  );
+  return {
+    added: !playlistExists,
+    updated: playlistExists,
+    completed,
+    completedTracks: playlistData.tracks.filter((track) => downloaded.delete(track)),
+    errors,
+    timedOut,
+  };
 }
 
 export async function updatePlaylistInLibrary(

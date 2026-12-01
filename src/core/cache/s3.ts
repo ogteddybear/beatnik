@@ -7,6 +7,7 @@ import {
   S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 
 const endpoint = process.env.AWS_ENDPOINT_URL_S3 || "https://t3.storage.dev";
@@ -20,6 +21,8 @@ export const s3Client =
         endpoint,
         region: "auto",
         credentials: { accessKeyId, secretAccessKey },
+        // Use a standard Content-Length PUT instead of AWS-specific checksum trailers.
+        requestChecksumCalculation: "WHEN_REQUIRED",
       })
     : undefined;
 
@@ -32,16 +35,28 @@ function requireClient(): S3Client {
   return s3Client;
 }
 
-export async function uploadBuffer(
+export async function uploadFile(
   key: string,
-  buffer: Buffer,
+  filePath: string,
+  bytes: number,
   contentType: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  await requireClient().send(
-    new PutObjectCommand({ Bucket: bucketName, Key: key, Body: buffer, ContentType: contentType }),
-    { abortSignal: signal },
-  );
+  const body = createReadStream(filePath);
+  try {
+    await requireClient().send(
+      new PutObjectCommand({
+        Bucket: bucketName,
+        Key: key,
+        Body: body,
+        ContentLength: bytes,
+        ContentType: contentType,
+      }),
+      { abortSignal: signal },
+    );
+  } finally {
+    body.destroy();
+  }
 }
 
 export async function objectExists(key: string, signal?: AbortSignal): Promise<boolean> {

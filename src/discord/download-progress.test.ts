@@ -1,6 +1,7 @@
 import type { ChatInputCommandInteraction } from "discord.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { createDebouncedProgress } from "./download-progress";
 
@@ -54,4 +55,22 @@ test("a stuck Discord edit cannot prevent attempting the terminal reply", async 
   await progress("Downloading...");
   await progress("Failed to download: timed out.", true);
   assert.equal(calls, 2);
+});
+
+test("the latest throttled track is shown even if no later track starts", async () => {
+  let now = 0;
+  const messages: string[] = [];
+  const progress = createDebouncedProgress(
+    {
+      editReply: async ({ content }: { content: string }) => messages.push(content),
+    } as unknown as ChatInputCommandInteraction,
+    () => now,
+  );
+  await progress("Downloading track 1/50");
+  now = 2999;
+  await progress("Downloading track 2/50");
+  await progress("Downloading track 3/50");
+  now = 3000;
+  await delay(20);
+  assert.deepEqual(messages, ["Downloading track 1/50", "Downloading track 3/50"]);
 });

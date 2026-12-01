@@ -35,6 +35,12 @@ test("migrate flat caches to global and keep guild downloads isolated", async ()
     );
     assert.equal(await readFile(path.join(directory, "global", "old.cache"), "utf8"), "old opus");
     assert.equal(await countCacheFiles(), 3);
+    const { db } = await import("../db/client");
+    assert.deepEqual(
+      db.prepare("SELECT backend, bytes FROM CacheStorageLocations WHERE guild_id = ? AND track_id = ?")
+        .get("guild-a", "present"),
+      { backend: "local", bytes: 7 },
+    );
 
     assert.equal(await downloadToCache("guild-a", "legacy", Readable.from(["guild copy"])), true);
     assert.equal(await downloadToCache("guild-b", "new", Readable.from(["guild b"])), true);

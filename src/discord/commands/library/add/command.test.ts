@@ -116,7 +116,7 @@ test("/add returns a clean timeout when scdl.downloadTrack never resolves", asyn
       1,
     );
     assert.equal(deadlines.at(-1), 60_000);
-    assert.equal(replies[0], "Downloading from SoundCloud...");
+    assert.equal(replies[0], "Finding SoundCloud metadata...");
 
     // The whole operation also bounds a stream that opens but never produces EOF.
     const stalled = new Readable({
@@ -194,7 +194,7 @@ test("/add returns a clean timeout when scdl.downloadTrack never resolves", asyn
     );
     deadlineMs = 1000;
 
-    // Playlist deadline is total wall-clock time, not 120 seconds per track.
+    // A 50-track playlist gets a fresh deadline for each track.
     input = "https://soundcloud.com/test/sets/playlist";
     let suffix = "";
     t.mock.method(provider, "getPlaylist", async () => ({
@@ -203,12 +203,18 @@ test("/add returns a clean timeout when scdl.downloadTrack never resolves", asyn
       url: input,
       title: "Playlist",
       authorName: "Artist",
-      tracks: Array.from({ length: 12 }, (_, index) => ({ ...track, id: `p${suffix}${index}` })),
+      tracks: Array.from({ length: suffix ? 12 : 50 }, (_, index) => ({
+        ...track,
+        id: `p${suffix}${index}`,
+      })),
     }));
     download.mock.mockImplementation(async () => Readable.from(["audio"]));
+    const firstPlaylistDeadline = deadlines.length;
+    const firstPlaylistReply = replies.length;
     await execute(interaction);
-    assert.equal(deadlines.at(-1), 120_000);
-    assert.equal(replies.at(-1), "Added 12 tracks to the library.");
+    assert.deepEqual(deadlines.slice(firstPlaylistDeadline), [60_000, ...Array(50).fill(120_000)]);
+    assert.equal(replies[firstPlaylistReply + 1], "Downloading track 1/50: Test track…");
+    assert.equal(replies.at(-1), "Added 50 tracks to the library.");
     const playlistAdd = db
       .prepare<[], { metadata: string }>(
         "SELECT metadata FROM GuildEvents WHERE event_type = 'library' AND action = 'add' ORDER BY id DESC",
@@ -216,27 +222,30 @@ test("/add returns a clean timeout when scdl.downloadTrack never resolves", asyn
       .get();
     assert(playlistAdd);
     const playlistMetadata = JSON.parse(playlistAdd.metadata);
-    assert.equal(playlistMetadata.trackCount, 12);
-    assert.equal(playlistMetadata.totalDuration, 120);
+    assert.equal(playlistMetadata.trackCount, 50);
+    assert.equal(playlistMetadata.totalDuration, 500);
     assert.equal(playlistMetadata.trackTitles.length, 5);
     suffix = "-hung-";
     input = "https://soundcloud.com/test/sets/hung";
     deadlineMs = 30;
-    download.mock.mockImplementation(
-      () =>
-        new Promise<never>(() => {
-          /* Hung playlist acquisitions. */
-        }),
-    );
+    let firstTrack = true;
+    download.mock.mockImplementation(async () => {
+      if (!firstTrack) return Readable.from(["audio"]);
+      firstTrack = false;
+      deadlineMs = 1000;
+      return new Promise<never>(() => {
+        /* The first track stalls; later tracks must still complete. */
+      });
+    });
     assert.equal(
       await Promise.race([
         execute(interaction).then(() => "returned"),
-        delay(300).then(() => "hung"),
+        delay(1000).then(() => "hung"),
       ]),
       "returned",
     );
     assert.equal(deadlines.at(-1), 120_000);
-    assert.match(replies.at(-1) || "", /⏱️ SoundCloud/);
+    assert.equal(replies.at(-1), "Added 11 tracks to the library. Failed: 1. Timed out: 1.");
 
     // Failed Discord edits must never abort an otherwise successful operation.
     suffix = "-reply-error-";

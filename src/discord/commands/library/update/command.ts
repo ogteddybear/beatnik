@@ -1,9 +1,9 @@
 import { updatePlaylistInLibrary } from "@/core/cache/operations";
 import { logEvent } from "@/core/db/guild-events";
 import { playlists } from "@/core/db/playlist";
-import { editCommandReply, startChannelReply } from "@/discord/command-reply";
+import { startChannelReply } from "@/discord/command-reply";
 import type { AutocompleteHandler, CommandExecuter } from "@/discord/commands";
-import { createDownloadProgressHandler } from "@/discord/playback";
+import { createDebouncedProgress } from "@/discord/download-progress";
 import type { ChatInputCommandInteraction } from "discord.js";
 
 export async function updatePlaylistWithInteraction(
@@ -12,14 +12,19 @@ export async function updatePlaylistWithInteraction(
 ) {
   const guildId = interaction.guildId;
   if (!guildId) return;
+  const progress = createDebouncedProgress(interaction);
   const update = await updatePlaylistInLibrary(
     guildId,
     playlistIntId,
-    createDownloadProgressHandler(interaction),
+    (track, index, total) =>
+      progress(`Downloading track ${index}/${total}: ${track.title.slice(0, 200)}…`),
     { userId: interaction.user.id, username: interaction.user.username },
-  );
+  ).catch(async (error) => {
+    await progress("Playlist update failed.", true);
+    throw error;
+  });
   if (!update || !update.operation) {
-    await editCommandReply(interaction, "Something went wrong.");
+    await progress("Something went wrong.", true);
   } else {
     if (update.operation.completed > 0) {
       try {
@@ -38,9 +43,9 @@ export async function updatePlaylistWithInteraction(
         console.error("Unable to record library event:", error);
       }
     }
-    await editCommandReply(
-      interaction,
+    await progress(
       `Updated ${update.operation.completed} tracks (${update.operation.errors} errors) in \`${update.playlistData.title}\``,
+      true,
     );
   }
 }

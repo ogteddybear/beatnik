@@ -38,15 +38,12 @@ export async function awaitDownload<T>(
 }
 
 export async function withDownloadTimeout<T>(
-  trackCount: number,
   task: (signal: AbortSignal) => Promise<T>,
   stage = "download",
+  timeoutMs = 60_000,
 ) {
   const controller = new AbortController();
-  const signal = AbortSignal.any([
-    AbortSignal.timeout(trackCount > 1 ? 120_000 : 60_000),
-    controller.signal,
-  ]);
+  const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), controller.signal]);
   try {
     return await awaitDownload(
       Promise.resolve().then(() => {
@@ -57,7 +54,7 @@ export async function withDownloadTimeout<T>(
       stage,
     );
   } finally {
-    // Stop sibling playlist workers on any terminal failure as well as timeout.
+    // Cancel work still attached to this deadline when the task returns.
     controller.abort();
   }
 }

@@ -30,6 +30,24 @@ export function forgetCacheObject(guildId: string, id: string): void {
     .run(bucketName, guildId, id);
 }
 
+export function recordLocalCacheFile(guildId: string, id: string, bytes: number): void {
+  db.prepare(`
+    INSERT INTO LocalCacheFiles (guild_id, track_id, bytes) VALUES (?, ?, ?)
+    ON CONFLICT (guild_id, track_id) DO UPDATE SET bytes = excluded.bytes
+  `).run(guildId, id, bytes);
+}
+
+export function forgetLocalCacheFile(guildId: string, id: string): void {
+  db.prepare("DELETE FROM LocalCacheFiles WHERE guild_id = ? AND track_id = ?").run(guildId, id);
+}
+
+export function replaceLocalCacheInventory(files: { guildId: string; id: string; bytes: number }[]) {
+  db.transaction(() => {
+    db.exec("DELETE FROM LocalCacheFiles");
+    for (const { guildId, id, bytes } of files) recordLocalCacheFile(guildId, id, bytes);
+  })();
+}
+
 export async function calculateGuildStorage(guildId: string): Promise<number> {
   const directory = guildCacheDirectory(guildId);
   const objectBytes = isS3Configured()

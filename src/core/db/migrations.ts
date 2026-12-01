@@ -219,6 +219,25 @@ const migrations: Migration[] = [
       db.exec(tidalUserSchema);
     },
   },
+  {
+    name: "013_cache_storage_locations",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS LocalCacheFiles (
+          guild_id TEXT NOT NULL,
+          track_id TEXT NOT NULL,
+          bytes INTEGER NOT NULL CHECK (bytes >= 0),
+          PRIMARY KEY (guild_id, track_id)
+        );
+        CREATE VIEW IF NOT EXISTS CacheStorageLocations AS
+          SELECT guild_id, track_id, bytes, 'local' AS backend, NULL AS bucket_name
+          FROM LocalCacheFiles
+          UNION ALL
+          SELECT guild_id, track_id, bytes, 's3' AS backend, bucket_name
+          FROM CacheObjects;
+      `);
+    },
+  },
 ];
 
 export function runMigrations(db: Database): void {

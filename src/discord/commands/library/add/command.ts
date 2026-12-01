@@ -25,9 +25,9 @@ export const execute: CommandExecuter = async (interaction) => {
   }
   await startChannelReply(
     interaction,
-    soundcloud ? "Downloading from SoundCloud..." : "Finding metadata for your query...",
+    soundcloud ? "Finding SoundCloud metadata..." : "Finding metadata for your query...",
   );
-  const progress = createDebouncedProgress(interaction, Date.now, Date.now());
+  const progress = createDebouncedProgress(interaction);
   const record = (action: string, metadata: object, trackName?: string) => {
     try {
       logEvent({ guildId, ...actor, eventType: "library", action, trackName, metadata });
@@ -42,7 +42,6 @@ export const execute: CommandExecuter = async (interaction) => {
       message: `Library metadata_requested guild=${guildId}`,
     });
     const { type, metadata, provider } = await withDownloadTimeout(
-      1,
       () => resolveQuery(query, true, { requestingUserId: actor.userId }),
       "metadata",
     );
@@ -58,22 +57,18 @@ export const execute: CommandExecuter = async (interaction) => {
       return;
     }
     if (type !== "playlist") trackTitle = metadata.title;
-    const count = type === "playlist" ? metadata.tracks.length : 1;
-    await progress(
-      soundcloud ? "Downloading from SoundCloud..." : `Adding and downloading ${count} track(s)...`,
-    );
     let operation: LibraryOperationResult;
     if (type === "playlist") {
       operation = await addPlaylistToLibrary(
         guildId,
         metadata,
         provider,
-        async (_track, completed, total) => {
-          if (completed % 5 === 0) await progress(`Downloaded ${completed}/${total} tracks...`);
-        },
+        async (track, index, total) =>
+          progress(`Downloading track ${index}/${total}: ${track.title.slice(0, 200)}…`),
         actor,
       );
     } else {
+      await progress(`Downloading: ${metadata.title.slice(0, 200)}…`);
       operation = await addTrackToLibrary(guildId, metadata, provider, actor);
     }
     if (operation.error === "EXISTS") {
@@ -89,7 +84,9 @@ export const execute: CommandExecuter = async (interaction) => {
     }
     if (operation.completed === 0 && operation.errors > 0) {
       await progress(
-        "Failed to download: the audio could not be saved. Check availability and library storage.",
+        operation.timedOut
+          ? `No tracks saved. ${operation.timedOut} of ${operation.errors} failed downloads timed out.`
+          : "Failed to download: the audio could not be saved. Check availability and library storage.",
         true,
       );
       return;
@@ -112,7 +109,7 @@ export const execute: CommandExecuter = async (interaction) => {
       );
     }
     await progress(
-      `${operation.updated ? "Updated" : "Added"} ${operation.completed} tracks to the library.${operation.errors ? ` ${operation.errors} tracks failed.` : ""}`,
+      `${operation.updated ? "Updated" : "Added"} ${operation.completed} tracks to the library.${operation.errors ? ` Failed: ${operation.errors}.` : ""}${operation.timedOut ? ` Timed out: ${operation.timedOut}.` : ""}`,
       true,
     );
   } catch (error) {

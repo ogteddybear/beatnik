@@ -1,25 +1,32 @@
 import type { Provider, ProviderPlaylist, ProviderTrack } from "@/providers";
-import { SoundCloudStreamUnavailableError } from "@/providers/soundcloud/errors";
 import { log } from "@/shared";
 import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { mkdir, readdir, rename, rm } from "node:fs/promises";
+import { lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
-import { type Readable, Transform, Writable } from "node:stream";
+import { type Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 import { config } from "../config";
 import { isProviderEnabled } from "../db/bot-settings";
 import { type EventOptions, logEvent } from "../db/guild-events";
 import { getGuildStorageLimit } from "../db/guild-settings";
-import { DownloadTimeoutError, awaitDownload, checkDownloadSignal } from "./download-timeout";
-import { deleteObject, getObjectStream, isS3Configured, objectExists, uploadBuffer } from "./s3";
+import {
+  DownloadTimeoutError,
+  awaitDownload,
+  checkDownloadSignal,
+  withDownloadTimeout,
+} from "./download-timeout";
+import { deleteObject, getObjectStream, isS3Configured, objectExists, uploadFile } from "./s3";
 import {
   calculateGuildStorage,
   forgetCacheObject,
+  forgetLocalCacheFile,
   guildCacheDirectory,
   hasRecordedCacheObject,
   recordCacheObject,
+  recordLocalCacheFile,
+  replaceLocalCacheInventory,
 } from "./storage";
 
 const libDir = config.libraryPath;
@@ -72,14 +79,19 @@ export async function migrateCacheNames() {
 
 export async function countCacheFiles() {
   await ensureLibraryDirectory();
-  let count = 0;
+  const files: { guildId: string; id: string; bytes: number }[] = [];
   for (const entry of await readdir(libDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     for (const file of await readdir(path.join(libDir, entry.name), { withFileTypes: true })) {
-      if (file.isFile() && file.name.endsWith(".cache")) count++;
+      if (!file.isFile() || !file.name.endsWith(".cache")) continue;
+      const info = await lstat(path.join(libDir, entry.name, file.name));
+      if (info.isFile()) {
+        files.push({ guildId: entry.name, id: file.name.slice(0, -".cache".length), bytes: info.size });
+      }
     }
   }
-  return count;
+  replaceLocalCacheInventory(files);
+  return files.length;
 }
 
 // Serialize cache mutations within each guild to keep quota checks and updates together.
@@ -135,7 +147,7 @@ export async function downloadToCache(
     log({ component: "CORE", name: "CACHE", message: "Downloading " + id + "..." });
 
     // Providers don't expose the final encoded size. Reject the first chunk
-    // that would exceed the quota before buffering or writing it.
+    // that would exceed the quota before writing it.
     let received = 0;
     const guard = new Transform({
       transform(chunk: Buffer, _encoding, callback) {
@@ -151,34 +163,26 @@ export async function downloadToCache(
         }
       },
     });
-    if (!useS3) {
-      await mkdir(cacheDirectory(guildId), { recursive: true });
-      temporaryPath = path.join(cacheDirectory(guildId), `${randomUUID()}.partial`);
-    }
+    await mkdir(cacheDirectory(guildId), { recursive: true });
     if (streamError) throw streamError;
-    const chunks: Buffer[] = [];
-    const destination = temporaryPath
-      ? createWriteStream(temporaryPath, { flags: "wx" })
-      : new Writable({
-          write(chunk: Buffer, _encoding, callback) {
-            chunks.push(chunk);
-            callback();
-          },
-        });
-    await pipeline(stream, guard, destination, { signal });
-    // Disk accounting already includes the partial file; S3 accounting doesn't.
-    const finalUsage = (await calculateGuildStorage(guildId)) + (useS3 ? received : 0);
-    if (finalUsage > getGuildStorageLimit(guildId)) throw new QuotaExceeded();
+    temporaryPath = path.join(cacheDirectory(guildId), `${randomUUID()}.partial`);
+    await pipeline(stream, guard, createWriteStream(temporaryPath, { flags: "wx" }), { signal });
+    if ((await calculateGuildStorage(guildId)) > getGuildStorageLimit(guildId))
+      throw new QuotaExceeded();
     checkDownloadSignal(signal, "cache_write");
-    if (temporaryPath) {
+    if (!useS3) {
       await rename(temporaryPath, targetPath.path);
       temporaryPath = undefined;
-      if (signal?.aborted) {
+      try {
+        checkDownloadSignal(signal, "cache_write");
+        recordLocalCacheFile(guildId, id, received);
+      } catch (error) {
         await rm(targetPath.path, { force: true });
-        throw new DownloadTimeoutError("cache_write");
+        throw error;
       }
     } else {
-      await uploadBuffer(targetPath.key, Buffer.concat(chunks, received), "audio/ogg", signal);
+      log({ component: "CORE", name: "CACHE", message: `Uploading ${id} to S3...` });
+      await uploadFile(targetPath.key, temporaryPath, received, "application/octet-stream", signal);
       try {
         recordCacheObject(guildId, id, received);
         checkDownloadSignal(signal, "cache_write");
@@ -187,6 +191,7 @@ export async function downloadToCache(
         forgetCacheObject(guildId, id);
         throw error;
       }
+      log({ component: "CORE", name: "CACHE", message: `Uploaded ${id} to S3.` });
     }
     try {
       onDownloaded?.();
@@ -239,6 +244,7 @@ export async function removeDownload(guildId: string, id: string) {
       log({ component: "CORE", name: "CACHE", message: "Deleting " + id + " from disk." });
       await rm(targetPath.path);
     }
+    forgetLocalCacheFile(guildId, id);
   } finally {
     write.finish();
   }
@@ -251,20 +257,20 @@ export async function downloadPlaylist(
   onProgress?: (track: ProviderTrack, index: number, total: number) => void | Promise<void>,
   onDownloaded?: (track: ProviderTrack) => void,
   actor?: Pick<CacheEventContext, "userId" | "username">,
-  signal?: AbortSignal,
 ) {
-  const tracksToDownload = playlist.tracks.filter((t) => !getItemPath(guildId, t.id).exists);
-  const queue = [...tracksToDownload];
   let completed = 0;
   let errors = 0;
+  let timedOut = 0;
 
-  async function worker() {
-    while (queue.length > 0) {
-      checkDownloadSignal(signal, "playlist");
-      const track = queue.shift();
-      if (!track) break;
+  for (const [index, track] of playlist.tracks.entries()) {
+    try {
+      if (await cacheContainsDownload(guildId, track.id)) continue;
       try {
-        if (isS3Configured() && (await cacheContainsDownload(guildId, track.id, signal))) continue;
+        await onProgress?.(track, index + 1, playlist.tracks.length);
+      } catch {
+        // A failed progress edit must not stop the import.
+      }
+      const saved = await withDownloadTimeout(async (signal) => {
         if (!isProviderEnabled(provider.id))
           throw new Error("This provider is disabled by the bot owner.");
         log({
@@ -283,45 +289,30 @@ export async function downloadPlaylist(
           name: "CACHE",
           message: `Library stream_ready provider=${provider.id} track=${track.id}`,
         });
-        if (
-          await downloadToCache(
-            guildId,
-            track.id,
-            stream,
-            () => onDownloaded?.(track),
-            {
-              ...actor,
-              trackName: track.title,
-            },
-            signal,
-          )
-        ) {
-          completed++;
-          // Progress is best effort; never leave rejected edit promises unhandled.
-          try {
-            await onProgress?.(track, completed, tracksToDownload.length);
-          } catch {
-            // Discord progress is advisory and must never fail a download.
-          }
-        } else errors++;
-      } catch (err) {
-        if (err instanceof DownloadTimeoutError || signal?.aborted)
-          throw new DownloadTimeoutError("playlist");
-        if (err instanceof SoundCloudStreamUnavailableError) throw err;
-        log({
-          component: "CORE",
-          name: "CACHE",
-          message: "Failed to download " + track.id,
-          level: "ERROR",
-        });
-        console.error(err);
-        errors++;
-      }
+        return downloadToCache(
+          guildId,
+          track.id,
+          stream,
+          () => onDownloaded?.(track),
+          { ...actor, trackName: track.title },
+          signal,
+        );
+      }, "playlist_track", 120_000);
+      if (saved) completed++;
+      else errors++;
+    } catch (err) {
+      if (err instanceof DownloadTimeoutError) timedOut++;
+      log({
+        component: "CORE",
+        name: "CACHE",
+        message: "Failed to download " + track.id,
+        level: "ERROR",
+      });
+      console.error(err);
+      errors++;
     }
   }
-
-  await worker();
-  return { completed, errors };
+  return { completed, errors, timedOut };
 }
 
 export function getDownloadedIdStream(guildId: string, id: string) {

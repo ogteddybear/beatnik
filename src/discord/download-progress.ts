@@ -2,7 +2,7 @@ import type { ChatInputCommandInteraction } from "discord.js";
 
 import { editCommandReply } from "./command-reply";
 
-/** Throttle milestones, serialize edits, and always attempt the terminal reply. */
+/** Throttle progress, retain the latest update, and always attempt the terminal reply. */
 export function createDebouncedProgress(
   interaction: ChatInputCommandInteraction,
   now = Date.now,
@@ -10,8 +10,15 @@ export function createDebouncedProgress(
 ) {
   let finished = false;
   let pending = Promise.resolve();
-  return (text: string, terminal = false): Promise<void> => {
-    if (finished || (!terminal && now() - lastEdit < 3000)) return Promise.resolve();
+  let trailing: ReturnType<typeof setTimeout> | undefined;
+  function progress(text: string, terminal = false): Promise<void> {
+    if (finished) return Promise.resolve();
+    clearTimeout(trailing);
+    const wait = 3000 - (now() - lastEdit);
+    if (!terminal && wait > 0) {
+      trailing = setTimeout(() => void progress(text), wait).unref();
+      return Promise.resolve();
+    }
     lastEdit = now();
     if (terminal) finished = true;
     pending = pending.then(async () => {
@@ -37,5 +44,6 @@ export function createDebouncedProgress(
       }
     });
     return pending;
-  };
+  }
+  return progress;
 }
