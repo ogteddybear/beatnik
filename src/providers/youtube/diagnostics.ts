@@ -12,8 +12,14 @@ const SABR_MESSAGES = new Set([
   "Received empty response from server.",
   "Cannot proceed with stream: attestation required",
   "Stream was aborted.",
+  "Download aborted.",
+  "Player response reload requested by server",
+  "Main format is not initialized, cannot get state.",
   "No suitable formats found for download",
   "Invalid duration",
+  "Video playback ustreamer config must be set before starting.",
+  "Client info must be set before starting.",
+  "Server ABR streaming URL not configured.",
   "Could not find the ustreamer config in the player response.",
   "This video has no SABR streaming URL.",
   "SABR ended without producing audio.",
@@ -25,6 +31,22 @@ const SABR_MESSAGES = new Set([
 
 export function sabrErrorDetail(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
+  const retry =
+    /^(?:\[SabrStream\] )?Maximum retries \((\d+)\) exceeded while fetching segment: /.exec(
+      message,
+    );
+  const reason = retry ? message.slice(retry[0].length) : message;
+  const detail =
+    sabrMessageDetail(reason) ??
+    (error instanceof Error && error.name === "AbortError"
+      ? "SABR request aborted"
+      : "Unexpected error from the YouTube playback library");
+  return retry
+    ? `Maximum retries (${retry[1]}) exceeded while fetching segment: ${detail}`
+    : detail;
+}
+
+function sabrMessageDetail(message: string): string | undefined {
   if (SABR_MESSAGES.has(message) || /^Stream stalled \d+ times, aborting$/.test(message))
     return message;
   const status = /^(?:Server returned|Request to [^\s]+ failed with status code) (\d{3})\b/.exec(
@@ -40,9 +62,13 @@ export function sabrErrorDetail(error: unknown): string {
     return "Unexpected SABR response content type";
   if (/^Format .*?: Missing segments: \[[\d, ]*\]/.test(message))
     return "Missing SABR media segments";
+  if (
+    /^Format .*?: Found duplicate segment numbers \(\d+ segments but \d+ unique numbers\)$/.test(
+      message,
+    )
+  )
+    return "Duplicate SABR media segments";
   if (message.startsWith("SABR Error:")) return "Server returned a SABR protocol error";
-  if (error instanceof Error && error.name === "AbortError") return "SABR request aborted";
-  return "Unexpected error from the YouTube playback library";
 }
 
 export function ytDlpErrorDetail(stderr: string): string {
