@@ -43,7 +43,7 @@ export function saveSessionState(guildId: string) {
       updated_at: Date.now(),
     });
   } catch {
-    console.warn(`Unable to persist queue for guild ${guildId}.`);
+    console.warn("Unable to persist queue for guild " + guildId + ".");
   }
 }
 
@@ -79,21 +79,46 @@ export function prepareSessionShutdown() {
 }
 
 export const providers: Provider[] = [];
+let youtubeProviderInitializing = false;
+let youtubeProviderReady = false;
+
+async function initializeYoutubeProvider() {
+  if (youtubeProviderInitializing || youtubeProviderReady) return;
+  youtubeProviderInitializing = true;
+  try {
+    const youtubeProvider = await YoutubeProvider.create(config.youtube);
+    const spotifyLinkResolver = SpotifyLinkResolver.createIfConfigured(youtubeProvider);
+    if (spotifyLinkResolver) providers.push(spotifyLinkResolver);
+    providers.push(youtubeProvider);
+    youtubeProviderReady = true;
+    log({
+      component: "CORE",
+      name: "PLAYER",
+      message: "Initialized provider(s): " + providers.map((p) => p.id).join(", "),
+    });
+  } catch (error) {
+    const errorName = error instanceof Error ? error.name : "UnknownError";
+    log({
+      component: "CORE",
+      name: "PLAYER",
+      level: "WARN",
+      message:
+        "YouTube provider initialization failed (" +
+        errorName +
+        "); continuing without YouTube and retrying in 60 seconds",
+    });
+    setTimeout(() => void initializeYoutubeProvider(), 60_000).unref();
+  } finally {
+    youtubeProviderInitializing = false;
+  }
+}
 
 export async function initProviders() {
-  const youtubeProvider = await YoutubeProvider.create(config.youtube);
-  const spotifyLinkResolver = SpotifyLinkResolver.createIfConfigured(youtubeProvider);
-  if (spotifyLinkResolver) providers.push(spotifyLinkResolver);
   providers.push(new SoundCloudProvider());
-  providers.push(youtubeProvider);
   if (config.useMockProvider) {
     providers.unshift(new MockProvider());
   }
-  log({
-    component: "CORE",
-    name: "PLAYER",
-    message: `Initialized provider(s): ${providers.map((p) => p.id).join(", ")}`,
-  });
+  await initializeYoutubeProvider();
 }
 
 export function getOrCreateSession(guildId: string): GuildSession {
