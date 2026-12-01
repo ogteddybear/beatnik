@@ -90,12 +90,15 @@ export function isUnplayableYouTubeStreamError(err: unknown, provider: Provider)
   const message = err instanceof Error ? err.message : String(err);
   if (!message.includes("No compatible streams found")) return false;
 
+  // A rejection from the SABR player client alone does not establish that the
+  // video is unavailable if the alternate extractor failed for another reason.
+  const fallback = message.split("; yt-dlp: ")[1] ?? message;
   return (
-    message.includes("UNPLAYABLE") ||
-    message.includes("Video unavailable") ||
-    message.includes("This video is unavailable") ||
-    message.includes("Private video") ||
-    message.includes("removed by the uploader")
+    fallback.includes("UNPLAYABLE") ||
+    fallback.includes("Video unavailable") ||
+    fallback.includes("This video is unavailable") ||
+    fallback.includes("Private video") ||
+    fallback.includes("removed by the uploader")
   );
 }
 

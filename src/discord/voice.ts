@@ -134,11 +134,14 @@ export class VoiceSession {
         inputStream.destroy();
         return;
       }
+      if (inputStream.errored) throw inputStream.errored;
       const { stream, type } = await demuxProbe(inputStream);
       if (this.destroyed || !isCurrent()) {
         stream.destroy();
         return;
       }
+      const probeError = inputStream.errored ?? stream.errored;
+      if (probeError) throw probeError;
       const resource = createAudioResource(stream, {
         inputType: type,
         inlineVolume: true,
@@ -149,17 +152,29 @@ export class VoiceSession {
       resource.volume?.setVolumeDecibels(decibels);
       if (resource.volume)
         resource.volume.setVolume((resource.volume.volume * corePlayer.volume) / 100);
+      this.trackFailed = false;
       this.audioPlayer.play(resource);
       if (startPaused) {
-        await entersState(this.audioPlayer, AudioPlayerStatus.Playing, 10_000);
+        const startup = new AbortController();
+        const onError = (error: Error) => startup.abort(error);
+        resource.playStream.once("error", onError);
+        try {
+          await entersState(
+            this.audioPlayer,
+            AudioPlayerStatus.Playing,
+            AbortSignal.any([startup.signal, AbortSignal.timeout(10_000)]),
+          );
+        } catch (error) {
+          throw startup.signal.reason ?? stream.errored ?? resource.playStream.errored ?? error;
+        } finally {
+          resource.playStream.off("error", onError);
+        }
         if (this.destroyed || !isCurrent()) {
           this.audioPlayer.stop();
           return;
         }
         this.audioPlayer.pause(false);
       }
-      this.trackFailed = false;
-
       const operator = decibels >= 0 ? "+" : "";
       log({
         component: "DISCORD",
@@ -211,7 +226,9 @@ export class VoiceSession {
         }
         return;
       }
+      if (this.destroyed || err.resource !== this.resource) return;
       this.trackFailed = true;
+      if (corePlayer.isLoading) return; // The onStream failure is handled by CorePlayer.play.
       const track = corePlayer.queue.nowPlaying;
       if (track) {
         corePlayer.recordPlaybackError("voice", err, track);

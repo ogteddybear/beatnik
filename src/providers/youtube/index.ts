@@ -2,12 +2,12 @@ import type { SabrPlaybackOptions } from "googlevideo/sabr-stream";
 import { EnabledTrackTypes } from "googlevideo/utils";
 import { spawn } from "node:child_process";
 import Stream from "node:stream";
-import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import type { Innertube } from "youtubei.js";
 
 import type { Provider, ProviderTrack } from "../provider";
 import type { YoutubeClientConfig } from "./client";
 import { createInnertubeClient } from "./client";
+import { logYouTubeStream, ytDlpErrorDetail } from "./diagnostics";
 import { getPlaylistInfo, getTrackInfo, resolve, search } from "./metadata";
 import { createSabrStream } from "./stream";
 
@@ -17,6 +17,8 @@ const DEFAULT_OPTIONS: SabrPlaybackOptions = {
   enabledTrackTypes: EnabledTrackTypes.AUDIO_ONLY,
   stallDetectionMs: 5000,
 };
+
+class YtDlpStreamError extends Error {}
 
 function createYtDlpStream(id: string): Promise<Stream.Readable> {
   return new Promise((resolve, reject) => {
@@ -40,6 +42,10 @@ function createYtDlpStream(id: string): Promise<Stream.Readable> {
     );
 
     const stream = new Stream.PassThrough();
+    stream.on("error", (error: Error) => {
+      if (error instanceof YtDlpStreamError)
+        logYouTubeStream(id, `yt-dlp playback interrupted: ${error.message}`, "ERROR");
+    });
     let started = false;
     let failed = false;
     let stderr = "";
@@ -63,13 +69,21 @@ function createYtDlpStream(id: string): Promise<Stream.Readable> {
         reject(error);
       }
     };
-    process.on("error", (error) => fail(new Error(`Failed to start yt-dlp: ${error.message}`)));
+    process.on("error", (error) => {
+      const code = "code" in error ? error.code : undefined;
+      const detail = code === "ENOENT" || code === "EACCES" ? ` (${code})` : "";
+      fail(new YtDlpStreamError(`Failed to start yt-dlp${detail}`));
+    });
     process.on("close", (code, signal) => {
       if (failed || process.killed) return;
       if (code !== 0) {
-        fail(new Error(`yt-dlp exited with code ${code ?? signal}: ${stderr.trim()}`));
+        fail(
+          new YtDlpStreamError(
+            `yt-dlp exited with code ${code ?? signal}: ${ytDlpErrorDetail(stderr)}`,
+          ),
+        );
       } else if (!started) {
-        fail(new Error("yt-dlp exited without producing an audio stream"));
+        fail(new YtDlpStreamError("yt-dlp exited without producing an audio stream"));
       } else {
         stream.end();
       }
@@ -98,15 +112,21 @@ export class YoutubeProvider implements Provider {
     search(this.client, `${last.title} ${last.channelName} related music`, excludedIds);
   getStream = async (id: string) => {
     try {
-      const { audioStream } = await createSabrStream(this.client, id, DEFAULT_OPTIONS);
-      return Stream.Readable.fromWeb(audioStream as NodeReadableStream);
+      return await createSabrStream(this.client, id, DEFAULT_OPTIONS);
     } catch (err) {
+      const sabr = err instanceof Error ? err.message : "Unknown SABR startup error";
+      logYouTubeStream(id, `${sabr}; trying yt-dlp before playback`, "WARN");
       try {
-        return await createYtDlpStream(id);
+        const audio = await createYtDlpStream(id);
+        logYouTubeStream(id, "yt-dlp fallback started: handing off audio");
+        return audio;
       } catch (fallbackError) {
-        throw new Error(
-          `No compatible streams found for ${id}. SABR: ${err}; yt-dlp: ${fallbackError}`,
-        );
+        const fallback =
+          fallbackError instanceof YtDlpStreamError
+            ? fallbackError.message
+            : "Unable to launch yt-dlp";
+        logYouTubeStream(id, `yt-dlp fallback failed: ${fallback}`, "WARN");
+        throw new Error(`No compatible streams found for ${id}. ${sabr}; yt-dlp: ${fallback}`);
       }
     }
   };
