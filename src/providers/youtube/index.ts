@@ -25,6 +25,7 @@ function createYtDlpStream(id: string): Promise<Stream.Readable> {
     const process = spawn(
       "yt-dlp",
       [
+        "--ignore-config",
         `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`,
         "-o",
         "-",
@@ -33,8 +34,6 @@ function createYtDlpStream(id: string): Promise<Stream.Readable> {
         "--no-warnings",
         "--no-check-certificates",
         "--prefer-free-formats",
-        "--extractor-args",
-        "youtube:player_client=visionos",
         "--js-runtimes",
         "deno",
       ],
@@ -44,7 +43,11 @@ function createYtDlpStream(id: string): Promise<Stream.Readable> {
     const stream = new Stream.PassThrough();
     stream.on("error", (error: Error) => {
       if (error instanceof YtDlpStreamError)
-        logYouTubeStream(id, `yt-dlp playback interrupted: ${error.message}`, "ERROR");
+        logYouTubeStream(
+          id,
+          `yt-dlp playback interrupted (default clients): ${error.message}`,
+          "ERROR",
+        );
     });
     let started = false;
     let failed = false;
@@ -115,17 +118,17 @@ export class YoutubeProvider implements Provider {
       return await createSabrStream(this.client, id, DEFAULT_OPTIONS);
     } catch (err) {
       const sabr = err instanceof Error ? err.message : "Unknown SABR startup error";
-      logYouTubeStream(id, `${sabr}; trying yt-dlp before playback`, "WARN");
+      logYouTubeStream(id, `${sabr}; trying yt-dlp with default clients before playback`, "WARN");
       try {
         const audio = await createYtDlpStream(id);
-        logYouTubeStream(id, "yt-dlp fallback started: handing off audio");
+        logYouTubeStream(id, "yt-dlp fallback started (default clients): handing off audio");
         return audio;
       } catch (fallbackError) {
         const fallback =
           fallbackError instanceof YtDlpStreamError
             ? fallbackError.message
             : "Unable to launch yt-dlp";
-        logYouTubeStream(id, `yt-dlp fallback failed: ${fallback}`, "WARN");
+        logYouTubeStream(id, `yt-dlp fallback failed (default clients): ${fallback}`, "WARN");
         throw new Error(`No compatible streams found for ${id}. ${sabr}; yt-dlp: ${fallback}`);
       }
     }

@@ -74,6 +74,8 @@ function sabrMessageDetail(message: string): string | undefined {
 export function ytDlpErrorDetail(stderr: string): string {
   // Keep diagnostic categories from stderr without passing through extractor output.
   const error = stderr.split(/\r?\n/).findLast((line) => line.startsWith("ERROR:")) ?? "";
+  if (/not made this video available in your country/i.test(error))
+    return "Video unavailable in this country";
   if (/video (?:is (?:not available|unavailable)|unavailable)/i.test(error))
     return "Video unavailable";
   if (/private video|video is private/i.test(error)) return "Private video";
