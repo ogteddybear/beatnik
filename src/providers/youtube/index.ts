@@ -115,21 +115,24 @@ export class YoutubeProvider implements Provider {
     search(this.client, `${last.title} ${last.channelName} related music`, excludedIds);
   getStream = async (id: string) => {
     try {
-      return await createSabrStream(this.client, id, DEFAULT_OPTIONS);
+      const audio = await createYtDlpStream(id);
+      audio.on("error", (error: Error) => {
+        logYouTubeStream(id, `yt-dlp stream mid-playback error: ${error.message}`, "WARN");
+      });
+      logYouTubeStream(id, "stream via yt-dlp");
+      return audio;
     } catch (err) {
-      const sabr = err instanceof Error ? err.message : "Unknown SABR startup error";
-      logYouTubeStream(id, `${sabr}; trying yt-dlp with default clients before playback`, "WARN");
+      const ytDlp = err instanceof YtDlpStreamError ? err.message : "Unable to launch yt-dlp";
+      logYouTubeStream(id, `yt-dlp failed; trying SABR: ${ytDlp}`, "WARN");
       try {
-        const audio = await createYtDlpStream(id);
-        logYouTubeStream(id, "yt-dlp fallback started (default clients): handing off audio");
+        const audio = await createSabrStream(this.client, id, DEFAULT_OPTIONS);
+        logYouTubeStream(id, "stream via SABR (fallback)");
         return audio;
       } catch (fallbackError) {
-        const fallback =
-          fallbackError instanceof YtDlpStreamError
-            ? fallbackError.message
-            : "Unable to launch yt-dlp";
-        logYouTubeStream(id, `yt-dlp fallback failed (default clients): ${fallback}`, "WARN");
-        throw new Error(`No compatible streams found for ${id}. ${sabr}; yt-dlp: ${fallback}`);
+        const sabr =
+          fallbackError instanceof Error ? fallbackError.message : "Unknown SABR startup error";
+        logYouTubeStream(id, `SABR fallback failed: ${sabr}`, "WARN");
+        throw new Error(`No compatible streams found for ${id}. yt-dlp: ${ytDlp}; SABR: ${sabr}`);
       }
     }
   };
