@@ -3,6 +3,9 @@
 import type { ReloadPlaybackContext } from "googlevideo/protos";
 import { type SabrPlaybackOptions, SabrStream } from "googlevideo/sabr-stream";
 import { buildSabrFormat } from "googlevideo/utils";
+import { once } from "node:events";
+import { Readable } from "node:stream";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { Constants, type Innertube } from "youtubei.js";
 
 import { getWebPoMinter } from "./minter";
@@ -12,19 +15,55 @@ export async function createSabrStream(
   videoId: string,
   options: SabrPlaybackOptions,
 ) {
+  const info = await innertube.getBasicInfo(videoId);
+  checkPlayability(info);
   const minter = await getWebPoMinter();
-
   const contentPoToken = await minter.mintAsWebsafeString(videoId);
+  const attempt = await startSabrAudio(innertube, info, contentPoToken, options);
+  if ("audio" in attempt) return attempt.audio;
 
-  // YTMUSIC: returns non-SABR adaptive formats; do not change without testing SABR playback end-to-end. Do not let an assistant "modernize" this.
-  const info = await innertube.getBasicInfo(videoId, { client: "YTMUSIC" });
+  // getBasicInfo cannot pass a reload context. Use the same session's player
+  // endpoint and start a fresh SABR session before any bytes reach the consumer.
+  const reloaded = await innertube.actions.execute("/player", {
+    parse: true,
+    videoId,
+    contentCheckOk: true,
+    racyCheckOk: true,
+    playbackContext: {
+      contentPlaybackContext: {
+        vis: 0,
+        splay: false,
+        lactMilliseconds: "-1",
+        signatureTimestamp: innertube.session.player?.signature_timestamp,
+      },
+      reloadPlaybackContext: attempt.reloadContext,
+    },
+  });
+  checkPlayability(reloaded);
+  const retry = await startSabrAudio(innertube, reloaded, contentPoToken, options);
+  if ("audio" in retry) return retry.audio;
+  throw new Error("SABR requested another player response reload before producing audio.");
+}
+
+type SabrPlayerInfo = Pick<
+  Awaited<ReturnType<Innertube["getBasicInfo"]>>,
+  "playability_status" | "streaming_data" | "player_config"
+>;
+
+function checkPlayability(info: SabrPlayerInfo) {
   if (info.playability_status?.status !== "OK") {
     throw new Error(
-      "Video is not playable: " + info.playability_status?.status + " (" +
-        (info.playability_status?.reason ?? "no reason given") + ")",
+      `Video is not playable: ${info.playability_status?.status} (${info.playability_status?.reason ?? "no reason given"})`,
     );
   }
+}
 
+async function startSabrAudio(
+  innertube: Innertube,
+  info: SabrPlayerInfo,
+  contentPoToken: string,
+  options: SabrPlaybackOptions,
+): Promise<{ audio: Readable } | { reloadContext: ReloadPlaybackContext }> {
   const serverAbrStreamingUrl = await innertube.session.player?.decipher(
     info.streaming_data?.server_abr_streaming_url,
   );
@@ -54,20 +93,36 @@ export async function createSabrStream(
     },
   });
 
-  // The server may ask us to reload the player response (e.g. when formats expire).
-  stream.on("reloadPlayerResponse", async (_reloadPlaybackContext: ReloadPlaybackContext) => {
-    const reloaded = await innertube.getBasicInfo(videoId);
-    const url = await innertube.session.player?.decipher(
-      reloaded.streaming_data?.server_abr_streaming_url,
-    );
-    const config =
-      reloaded.player_config?.media_common_config.media_ustreamer_request_config
-        ?.video_playback_ustreamer_config;
-    if (url && config) {
-      stream.setStreamingURL(url);
-      stream.setUstreamerConfig(config);
-    }
+  let reloadContext: ReloadPlaybackContext | undefined;
+  let starting = true;
+  let aborted = false;
+  const abort = () => {
+    if (aborted) return;
+    aborted = true;
+    stream.abort();
+  };
+  stream.once("reloadPlayerResponse", (context) => {
+    if (!starting) return;
+    reloadContext = context;
+    abort();
   });
 
-  return stream.start(options);
+  const { audioStream } = await stream.start(options);
+  const audio = Readable.fromWeb(audioStream as NodeReadableStream);
+  audio.once("close", () => {
+    if (!audio.readableEnded) abort();
+  });
+
+  try {
+    // start() only sets up the streams. Keep startup failures inside getStream's
+    // fallback boundary, without consuming the first chunk.
+    await once(audio, "readable");
+    if (audio.readableLength === 0) throw new Error("SABR ended without producing audio.");
+    starting = false;
+    return { audio };
+  } catch (error) {
+    audio.destroy();
+    if (reloadContext) return { reloadContext };
+    throw error;
+  }
 }

@@ -2,7 +2,6 @@ import type { SabrPlaybackOptions } from "googlevideo/sabr-stream";
 import { EnabledTrackTypes } from "googlevideo/utils";
 import { spawn } from "node:child_process";
 import Stream from "node:stream";
-import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import type { Innertube } from "youtubei.js";
 
 import type { Provider, ProviderTrack } from "../provider";
@@ -98,8 +97,7 @@ export class YoutubeProvider implements Provider {
     search(this.client, `${last.title} ${last.channelName} related music`, excludedIds);
   getStream = async (id: string) => {
     try {
-      const { audioStream } = await createSabrStream(this.client, id, DEFAULT_OPTIONS);
-      return Stream.Readable.fromWeb(audioStream as NodeReadableStream);
+      return await createSabrStream(this.client, id, DEFAULT_OPTIONS);
     } catch (err) {
       try {
         return await createYtDlpStream(id);
