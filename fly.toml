@@ -32,6 +32,6 @@ primary_region = "sin"
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "1gb"
+  memory = "2gb"
   cpus = 1
   cpu_kind = "shared"

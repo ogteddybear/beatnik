@@ -254,7 +254,6 @@ export async function downloadPlaylist(
   signal?: AbortSignal,
 ) {
   const tracksToDownload = playlist.tracks.filter((t) => !getItemPath(guildId, t.id).exists);
-  const concurrency = 10;
   const queue = [...tracksToDownload];
   let completed = 0;
   let errors = 0;
@@ -321,7 +320,7 @@ export async function downloadPlaylist(
     }
   }
 
-  await Promise.all(Array.from({ length: Math.min(concurrency, tracksToDownload.length) }, worker));
+  await worker();
   return { completed, errors };
 }
 
