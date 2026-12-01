@@ -3,6 +3,7 @@ import { EnabledTrackTypes } from "googlevideo/utils";
 import { spawn } from "node:child_process";
 import Stream from "node:stream";
 import type { Innertube } from "youtubei.js";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
 import type { Provider, ProviderTrack } from "../provider";
 import type { YoutubeClientConfig } from "./client";
@@ -94,6 +95,34 @@ function createYtDlpStream(id: string): Promise<Stream.Readable> {
   });
 }
 
+async function createSydneyRelayStream(id: string): Promise<Stream.Readable> {
+  const baseUrl = process.env.YOUTUBE_STREAM_PROXY_URL;
+  const token = process.env.YOUTUBE_STREAM_PROXY_TOKEN;
+  if (!baseUrl || !token) throw new Error("Sydney relay is not configured");
+
+  const url = new URL("/audio", baseUrl);
+  url.searchParams.set("id", id);
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  if (!response.ok || !response.body) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(`Sydney relay returned HTTP ${response.status}`);
+  }
+
+  return Stream.Readable.fromWeb(response.body as NodeReadableStream);
+}
+
 export class YoutubeProvider implements Provider {
   readonly id = PROVIDER_ID;
   private constructor(private client: Innertube) {}
@@ -116,6 +145,19 @@ export class YoutubeProvider implements Provider {
     } catch (err) {
       const sabr = err instanceof Error ? err.message : "Unknown SABR startup error";
       logYouTubeStream(id, `${sabr}; trying yt-dlp before playback`, "WARN");
+      if (process.env.YOUTUBE_STREAM_PROXY_URL && process.env.YOUTUBE_STREAM_PROXY_TOKEN) {
+        try {
+          const audio = await createSydneyRelayStream(id);
+          logYouTubeStream(id, "Sydney yt-dlp relay started: handing off audio");
+          return audio;
+        } catch (relayError) {
+          const detail =
+            relayError instanceof Error && /^Sydney relay returned HTTP \d+$/.test(relayError.message)
+              ? relayError.message
+              : "request failed";
+          logYouTubeStream(id, `Sydney yt-dlp relay failed: ${detail}`, "WARN");
+        }
+      }
       try {
         const audio = await createYtDlpStream(id);
         logYouTubeStream(id, "yt-dlp fallback started: handing off audio");
