@@ -391,7 +391,7 @@ aggregate counters are preserved. Back up **both** the main and archive database
 together. Historical admin queries merge both stores in timestamp/ID order, with
 cursor pagination; even short date ranges entirely before the retention boundary
 include archived events. Existing 90-day maximum query windows still apply.
-Cache files downloaded from guild library commands are stored in
+By default, cache files downloaded from guild library commands are stored in
 `LIBRARY_PATH/<guildId>/<trackId>.cache`. On startup, flat `.cache` and `.opus`
 files are moved to `LIBRARY_PATH/global/` and remain playable as a fallback.
 Storage usage sums regular files directly in each guild's own directory (including
@@ -409,6 +409,19 @@ Dashboard sessions are stored in `LIBRARY_PATH/sessions.db` (on Fly's `/data` vo
 so sessions persist across deploys. `connect-sqlite3` requires the separate `sqlite3`
 runtime driver; it does not use Sashimi's `better-sqlite3` database connection.
 
+### Tigris (S3) cache backend
+
+Set these on Fly to enable external caching:
+
+- `AWS_ACCESS_KEY_ID`
+- `AWS_SECRET_ACCESS_KEY`
+- `AWS_ENDPOINT_URL_S3` (Fly sets this automatically for Tigris buckets; defaults to `https://t3.storage.dev`)
+- `BUCKET_NAME` (the Tigris bucket name)
+
+If the access key, secret key, or bucket name is unset, the bot falls back to
+local disk caching under `LIBRARY_PATH`. Existing local files remain playable
+when Tigris is enabled. Quota usage includes local files and uploads recorded
+in SQLite; objects added or removed directly in Tigris are not reconciled.
 
 ## 🎵 Usage
 Sashimi uses Discord slash commands. You can type `/` in any text channel, and then click the Sashimi icon to see all the commands with descriptions.

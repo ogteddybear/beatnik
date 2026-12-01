@@ -2,7 +2,9 @@ import { lstat, readdir } from "node:fs/promises";
 import path from "node:path";
 
 import { config } from "../config";
+import { db } from "../db/client";
 import { getGuildStorageLimit } from "../db/guild-settings";
+import { bucketName, isS3Configured } from "./s3";
 
 export function guildCacheDirectory(guildId: string): string {
   if (!guildId || guildId === "." || guildId === ".." || /[\\/:]/.test(guildId))
@@ -10,18 +12,41 @@ export function guildCacheDirectory(guildId: string): string {
   return path.join(config.libraryPath, guildId);
 }
 
-// Only regular files directly in this guild's directory; never global audio,
-// databases, other guilds or symbolic-link targets. Includes in-flight files.
+export function hasRecordedCacheObject(guildId: string, id: string): boolean {
+  return isS3Configured() && !!db
+    .prepare("SELECT 1 FROM CacheObjects WHERE bucket_name = ? AND guild_id = ? AND track_id = ?")
+    .get(bucketName, guildId, id);
+}
+
+export function recordCacheObject(guildId: string, id: string, bytes: number): void {
+  db.prepare(`
+    INSERT INTO CacheObjects (bucket_name, guild_id, track_id, bytes) VALUES (?, ?, ?, ?)
+    ON CONFLICT (bucket_name, guild_id, track_id) DO UPDATE SET bytes = excluded.bytes
+  `).run(bucketName, guildId, id, bytes);
+}
+
+export function forgetCacheObject(guildId: string, id: string): void {
+  db.prepare("DELETE FROM CacheObjects WHERE bucket_name = ? AND guild_id = ? AND track_id = ?")
+    .run(bucketName, guildId, id);
+}
+
 export async function calculateGuildStorage(guildId: string): Promise<number> {
   const directory = guildCacheDirectory(guildId);
+  const objectBytes = isS3Configured()
+    ? db.prepare<[string, string], { bytes: number }>(`
+        SELECT coalesce(sum(bytes), 0) AS bytes FROM CacheObjects WHERE bucket_name = ? AND guild_id = ?
+      `).get(bucketName, guildId)!.bytes
+    : 0;
+
+  // Count only regular files directly in the guild's directory, including in-flight files.
   let files;
   try {
     files = await readdir(directory, { withFileTypes: true });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return objectBytes;
     throw error;
   }
-  let bytes = 0;
+  let bytes = objectBytes;
   for (const file of files) {
     if (!file.isFile()) continue;
     try {

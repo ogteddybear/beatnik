@@ -9,10 +9,10 @@ import { tracks } from "../db/track";
 import { providers } from "../manager";
 import { resolveQuery } from "../resolvers";
 import {
+  cacheContainsDownload,
   countCacheFiles,
   downloadPlaylist,
   downloadToCache,
-  hasDownload,
   migrateCacheNames,
   removeDownload,
 } from "./disk";
@@ -86,17 +86,17 @@ export async function addTrackToLibrary(
   return withDownloadTimeout(1, async (signal) => {
     // add track to db and save file
     const existingTrack = tracks.get(track.id);
-    if (existingTrack && hasDownload(guildId, track.id)) {
-      return {
-        added: false,
-        updated: false,
-        error: "EXISTS",
-        completed: 0,
-        completedTracks: [],
-        errors: 0,
-      };
-    }
     try {
+      if (existingTrack && (await cacheContainsDownload(guildId, track.id, signal))) {
+        return {
+          added: false,
+          updated: false,
+          error: "EXISTS",
+          completed: 0,
+          completedTracks: [],
+          errors: 0,
+        };
+      }
       if (!isProviderEnabled(provider.id))
         throw new Error("This provider is disabled by the bot owner.");
       log({

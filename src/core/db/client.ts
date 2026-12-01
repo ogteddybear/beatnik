@@ -65,6 +65,14 @@ const tableInit = `
     last_active_at  INTEGER
   );
 
+  CREATE TABLE IF NOT EXISTS CacheObjects (
+    bucket_name TEXT NOT NULL,
+    guild_id TEXT NOT NULL,
+    track_id TEXT NOT NULL,
+    bytes INTEGER NOT NULL CHECK (bytes >= 0),
+    PRIMARY KEY (bucket_name, guild_id, track_id)
+  );
+
   CREATE TABLE IF NOT EXISTS GuildSettings (
     guild_id TEXT PRIMARY KEY,
     max_storage_bytes INTEGER NOT NULL DEFAULT 104857600 CHECK (max_storage_bytes >= 0),

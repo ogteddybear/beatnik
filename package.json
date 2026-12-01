@@ -21,6 +21,8 @@
     "latest:build": "docker build --target prod -t nickseman/beatnik:latest ."
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1183.0",
+    "@aws-sdk/s3-request-presigner": "^3.1183.0",
     "@discordjs/opus": "^0.11.0",
     "@discordjs/voice": "^0.19.2",
     "@zibot/scdl": "^0.1.6",

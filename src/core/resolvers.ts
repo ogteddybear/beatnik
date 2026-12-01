@@ -4,7 +4,7 @@ import { SoundCloudStreamUnavailableError } from "@/providers/soundcloud/errors"
 import { log } from "@/shared";
 import type { Readable } from "node:stream";
 
-import { getDownloadedIdStream } from "./cache/disk";
+import { getCachedStream } from "./cache/disk";
 import { isProviderEnabled } from "./db/bot-settings";
 import { playlists } from "./db/playlist";
 import { tracks } from "./db/track";
@@ -63,8 +63,7 @@ export async function resolveStream(
 ): Promise<StreamResult> {
   if (!isProviderEnabled(provider.id))
     throw new Error("This provider is disabled by the bot owner.");
-  // prefer disk cache, then provider method
-  const cached = getDownloadedIdStream(guildId, id);
+  const cached = await getCachedStream(guildId, id);
   if (cached) {
     return { stream: cached, fromCache: true };
   }
