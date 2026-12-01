@@ -1,8 +1,8 @@
-app = "sashimi-youtube-relay"
+app = "sashimi-youtube-relay-syd"
 primary_region = "syd"
 
 [build]
-  dockerfile = "youtube-relay/Dockerfile"
+  dockerfile = "Dockerfile"
 
 [env]
   PORT = "8080"
