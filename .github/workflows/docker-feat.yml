@@ -4,6 +4,7 @@ on:
     branches-ignore:
       - main
       - next
+      - feat/youtube-sydney-relay-20261201
 jobs:
   push_to_registry:
     name: (Feature branch) Push Docker image to Docker Hub
