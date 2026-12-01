@@ -1,0 +1,2 @@
+youtube-colab-proxy==2.1.0
+yt-dlp==2026.11.23
