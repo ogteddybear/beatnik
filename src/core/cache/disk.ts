@@ -20,6 +20,7 @@ import {
 import { deleteObject, getObjectStream, isS3Configured, objectExists, uploadFile } from "./s3";
 import {
   calculateGuildStorage,
+  cacheCopySources,
   forgetCacheObject,
   forgetLocalCacheFile,
   guildCacheDirectory,
@@ -318,7 +319,7 @@ export async function downloadPlaylist(
   playlist: ProviderPlaylist,
   provider: Provider,
   onProgress?: (track: ProviderTrack, index: number, total: number) => void | Promise<void>,
-  onDownloaded?: (track: ProviderTrack) => void,
+  onDownloaded?: (track: ProviderTrack, sourceGuildId?: string) => void,
   actor?: Pick<CacheEventContext, "userId" | "username">,
 ) {
   let completed = 0;
@@ -336,27 +337,20 @@ export async function downloadPlaylist(
       const saved = await withDownloadTimeout(async (signal) => {
         if (!isProviderEnabled(provider.id))
           throw new Error("This provider is disabled by the bot owner.");
-        log({
-          component: "CORE",
-          name: "CACHE",
-          message: `Library stream_requested provider=${provider.id} track=${track.id}`,
-        });
+        const cached = await openCacheCopy(guildId, track.id, provider.id, signal);
+        if (!cached) logLibraryStream("requested", provider.id, track.id);
         const stream = await awaitDownload(
-          provider.getStream(track.id, signal),
+          cached ? Promise.resolve(cached.stream) : provider.getStream(track.id, signal),
           signal,
           "stream_acquisition",
           (late) => late.destroy(),
         );
-        log({
-          component: "CORE",
-          name: "CACHE",
-          message: `Library stream_ready provider=${provider.id} track=${track.id}`,
-        });
+        if (!cached) logLibraryStream("ready", provider.id, track.id);
         return downloadToCache(
           guildId,
           track.id,
           stream,
-          () => onDownloaded?.(track),
+          () => onDownloaded?.(track, cached?.sourceGuildId),
           { ...actor, trackName: track.title },
           signal,
         );
@@ -376,6 +370,38 @@ export async function downloadPlaylist(
     }
   }
   return { completed, errors, timedOut };
+}
+
+export function logLibraryStream(stage: "requested" | "ready", providerId: string, id: string) {
+  log({
+    component: "CORE",
+    name: "CACHE",
+    message: `Library stream_${stage} provider=${providerId} track=${id}`,
+  });
+}
+
+export async function openCacheCopy(
+  guildId: string,
+  id: string,
+  providerId: string,
+  signal: AbortSignal,
+) {
+  // Only reuse audio with a matching provider and track in the download audit.
+  // Playlist metadata and source-guild identity never go back to the requester.
+  for (const { guild_id: sourceGuildId } of cacheCopySources(guildId, id, providerId)) {
+    checkDownloadSignal(signal, "cache_copy");
+    const target = getItemPath(sourceGuildId, id);
+    if (isS3Configured()) {
+      try {
+        const stream = await getObjectStream(target.key, signal);
+        if (stream) return { stream, sourceGuildId };
+      } catch {
+        checkDownloadSignal(signal, "cache_copy");
+      }
+    }
+    const info = await lstat(target.path, { throwIfNoEntry: false });
+    if (info?.isFile()) return { stream: createReadStream(target.path), sourceGuildId };
+  }
 }
 
 export function getDownloadedIdStream(guildId: string, id: string) {

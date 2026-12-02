@@ -52,7 +52,9 @@ export async function updatePlaylistWithInteraction(
 
 export const autocomplete: AutocompleteHandler = async (interaction) => {
   const focusedValue = interaction.options.getFocused();
-  const savedPlaylists = playlists.all();
+  const savedPlaylists = interaction.guildId
+    ? playlists.all(interaction.guildId).filter((playlist) => playlist.guild_id === interaction.guildId)
+    : [];
   const choices = savedPlaylists.map((sp) => ({
     name: sp.title,
     value: sp.int_id,
@@ -77,7 +79,7 @@ export const execute: CommandExecuter = async (interaction) => {
   }
 
   if (subcommand === "all") {
-    const allPlaylists = playlists.all();
+    const allPlaylists = playlists.all(guildId).filter((playlist) => playlist.guild_id === guildId);
     playlistIntIds.push(...allPlaylists.map((pl) => pl.int_id));
   }
   await startChannelReply(interaction, `Updating ${playlistIntIds.length} playlist(s)...`);

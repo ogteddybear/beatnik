@@ -20,10 +20,12 @@ export const execute: CommandExecuter = async (interaction) => {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   const voiceChannel = await requireVoiceChannel(interaction);
-  if (!voiceChannel) return;
+  const guildId = interaction.guildId;
+  if (!voiceChannel || !guildId) return;
 
   // update all playlists
-  const allPlaylistIds = playlists.all().map((pl) => pl.int_id);
+  const allPlaylists = playlists.all(guildId);
+  const allPlaylistIds = allPlaylists.filter((pl) => pl.guild_id === guildId).map((pl) => pl.int_id);
   await editCommandReply(interaction, `Updating all playlists (${allPlaylistIds.length} total)...`);
 
   for (const playlistIntId of allPlaylistIds) {
@@ -33,8 +35,8 @@ export const execute: CommandExecuter = async (interaction) => {
   // queue all playlists
   const queryUrls: string[] = [];
 
-  allPlaylistIds.forEach((int_id) => {
-    const playlist = playlists.getInfo(int_id);
+  allPlaylists.forEach(({ int_id }) => {
+    const playlist = playlists.getInfo(guildId, int_id);
     if (playlist?.url) queryUrls.push(playlist.url);
   });
 

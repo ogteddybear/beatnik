@@ -26,7 +26,7 @@ import { builder as storage } from "./storage/builder";
 import { builder as tidal } from "./tidal/builder";
 import { builder as volume } from "./volume/builder";
 
-const COMMANDS_VERSION = "2.1.0";
+const COMMANDS_VERSION = "2.2.0";
 const versionFile = path.join(config.libraryPath, ".commands-version");
 
 async function shouldDeploy() {

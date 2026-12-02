@@ -238,6 +238,36 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    name: "014_library_playlist_guild_ownership",
+    up: (db) => {
+      const columns = db.prepare<[], ColumnInfo>("PRAGMA table_info(Playlist)").all();
+      if (!columns.length || columns.some((column) => column.name === "guild_id")) return;
+      const archived = db.prepare("SELECT 1 FROM pragma_database_list WHERE name = 'event_archive'").get();
+      const events = archived
+        ? "SELECT guild_id, event_type, action, metadata FROM main.GuildEvents UNION ALL SELECT guild_id, event_type, action, metadata FROM event_archive.GuildEvents"
+        : "SELECT guild_id, event_type, action, metadata FROM main.GuildEvents";
+      db.transaction(() => {
+        db.exec(`
+          ALTER TABLE Playlist ADD COLUMN guild_id TEXT;
+          WITH imports AS (
+            SELECT guild_id, json_extract(
+              CASE WHEN json_valid(metadata) THEN metadata END, '$.playlistId'
+            ) AS playlist_id
+            FROM (${events})
+            WHERE event_type = 'library' AND action IN ('add', 'update')
+              AND guild_id IS NOT NULL AND guild_id NOT IN ('', 'global')
+          ), owners AS (
+            SELECT playlist_id, min(guild_id) AS guild_id
+            FROM imports WHERE playlist_id IS NOT NULL
+            GROUP BY playlist_id HAVING count(DISTINCT guild_id) = 1
+          )
+          UPDATE Playlist SET guild_id = owners.guild_id FROM owners WHERE Playlist.id = owners.playlist_id;
+          CREATE INDEX idx_playlist_guild_id ON Playlist(guild_id, providerId, id);
+        `);
+      })();
+    },
+  },
 ];
 
 export function runMigrations(db: Database): void {

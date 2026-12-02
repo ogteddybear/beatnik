@@ -25,9 +25,13 @@ interface StreamResult {
   fromCache: boolean;
 }
 
-async function resolveTrackMetadata(id: string, provider: Provider): Promise<ProviderTrack | null> {
+async function resolveTrackMetadata(
+  id: string,
+  provider: Provider,
+  guildId?: string,
+): Promise<ProviderTrack | null> {
   // prefer database metadata, then provider method
-  const dbTrack = tracks.get(id);
+  const dbTrack = tracks.findLibrary(guildId, id, provider.id);
   if (dbTrack) {
     return {
       ...dbTrack,
@@ -37,15 +41,17 @@ async function resolveTrackMetadata(id: string, provider: Provider): Promise<Pro
   return provider.getTrack(id);
 }
 
+type ResolveContext = ProviderContext & { guildId?: string };
+
 async function resolvePlaylistMetadata(
   id: string,
   provider: Provider,
-  context?: ProviderContext,
+  context?: ResolveContext,
 ): Promise<ProviderPlaylist | null> {
   // Spotify visibility is user-specific; bypass the shared metadata cache.
   if (provider.id === "spotify-link-resolver") return provider.getPlaylist(id, context);
   // prefer database metadata, then provider method
-  const dbPlaylist = playlists.getTracks(id);
+  const dbPlaylist = playlists.getTracks(context?.guildId, id, provider.id);
   if (dbPlaylist) {
     const tracksWithProviderId: ProviderTrack[] = dbPlaylist.tracks.map((track) => {
       if (track.providerId !== provider.id) return track;
@@ -132,7 +138,7 @@ export async function resolveTrackLoudness(
 export async function resolveQuery(
   input: string,
   returnMetadata = true,
-  context?: ProviderContext,
+  context?: ResolveContext,
 ): Promise<ResolveResult> {
   for (const provider of providers) {
     if (!isProviderEnabled(provider.id)) continue;
@@ -142,7 +148,9 @@ export async function resolveQuery(
     switch (type) {
       case "track":
         return {
-          metadata: returnMetadata ? await resolveTrackMetadata(resolvedQuery, provider) : null,
+          metadata: returnMetadata
+            ? await resolveTrackMetadata(resolvedQuery, provider, context?.guildId)
+            : null,
           type,
           resolvedQuery,
           provider,

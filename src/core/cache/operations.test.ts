@@ -1,4 +1,5 @@
 import type { Provider, ProviderTrack } from "@/providers";
+import Database from "better-sqlite3";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -27,13 +28,14 @@ test("downloads log names and actors only for successful new cache writes", asyn
       loudness: 0,
       playlistIdx: null,
     });
+    let upstreamAvailable = true;
     const provider: Provider = {
       id: "test",
       resolve: async () => null,
       getTrack: async () => null,
       getPlaylist: async () => null,
       getStream: async (id) => {
-        if (id === "failed") throw new Error("test stream failure");
+        if (id === "failed" || !upstreamAvailable) throw new Error("test stream failure");
         return Readable.from(["audio"]);
       },
     };
@@ -68,9 +70,89 @@ test("downloads log names and actors only for successful new cache writes", asyn
       "Track three",
       "Track two",
     ]);
+
+    const { playlists } = await import("../db/playlist");
+    const { tracks } = await import("../db/track");
+    const { deletePlaylistFromLibrary, updatePlaylistInLibrary } = await import("./operations");
+    const owned = playlists.getOwned("a", playlist.id, playlist.providerId);
+    assert(owned);
+    assert.equal(playlists.getInfo("b", owned.int_id), undefined);
+    assert.equal(playlists.getTracks("b", playlist.id, playlist.providerId), undefined);
+    const privateTrack = tracks.inPlaylist(owned.int_id)[0];
+    assert.equal(tracks.findLibrary("b", privateTrack.int_id), undefined);
+    assert.equal(await deletePlaylistFromLibrary("b", owned.int_id), undefined);
+    assert.equal(await updatePlaylistInLibrary("b", owned.int_id), undefined);
+
+    playlists.create("global", { ...playlist, title: "Shared List", tracks: [track("shared")] });
+    assert.equal(playlists.getTracks("b", playlist.id, playlist.providerId)?.title, "Shared List");
+    assert.equal(playlists.getTracks("a", playlist.id, playlist.providerId)?.title, "List");
+    upstreamAvailable = false;
+    const copied = await addPlaylistToLibrary(
+      "b",
+      {
+        ...playlist,
+        title: "Other List",
+        tracks: [{ ...track("two"), thumbnailUrl: "https://i.ytimg.com/other-art.jpg" }],
+      },
+      provider,
+      undefined,
+      actor,
+    );
+    assert.equal(copied.completed, 1);
+    const copyEvent = getLatestEvents().find((event) => event.action === "cache_copy");
+    assert.equal(copyEvent?.guild_id, "b");
+    assert.deepEqual(JSON.parse(copyEvent?.metadata ?? "{}"), {
+      providerId: "test", sourceGuildId: "a", trackId: "two",
+    });
+    assert.deepEqual(playlists.all("a").map(({ title }) => title), ["List", "Shared List"]);
+    assert.deepEqual(playlists.all("b", 1, 1).map(({ title }) => title), ["Shared List"]);
+    assert.equal(playlists.getTracks("b", playlist.id, playlist.providerId)?.title, "Other List");
+    assert.equal(tracks.findLibrary("a", "two", "test")?.thumbnailUrl, "");
+    assert.equal(tracks.findLibrary("b", "two", "test")?.thumbnailUrl, "https://i.ytimg.com/other-art.jpg");
+    playlists.update("b", { ...playlist, tracks: [{ ...track("two"), thumbnailUrl: "Unknown" }] });
+    assert.equal(
+      playlists.getTracks("b", playlist.id, playlist.providerId)?.tracks[0].thumbnailUrl,
+      "https://i.ytimg.com/other-art.jpg",
+    );
+    const shared = playlists.getOwned("global", playlist.id, playlist.providerId);
+    assert(shared);
+    assert.equal(await deletePlaylistFromLibrary("b", shared.int_id), undefined);
   } finally {
     db.close();
     archiveDb.close();
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("legacy playlist ownership is recovered only from unambiguous import history", async () => {
+  const { runMigrations } = await import("../db/migrations");
+  const legacy = new Database(":memory:");
+  try {
+    legacy.exec(`
+      CREATE TABLE Migration (name TEXT PRIMARY KEY);
+      CREATE TABLE Playlist (id TEXT, providerId TEXT);
+      CREATE TABLE GuildEvents (guild_id TEXT, event_type TEXT, action TEXT, metadata TEXT);
+      INSERT INTO Playlist VALUES ('owned', 'test'), ('ambiguous', 'test'), ('unknown', 'test');
+      INSERT INTO GuildEvents VALUES
+        ('a', 'library', 'add', '{"playlistId":"owned"}'),
+        ('a', 'library', 'add', '{"playlistId":"ambiguous"}'),
+        ('b', 'library', 'add', '{"playlistId":"ambiguous"}'),
+        ('b', 'library', 'add', 'not json');
+    `);
+    const existing = [
+      "001_loudness_nullable_and_real", "002_provider_id", "003_guild_stats_event_counters",
+      "004_guild_event_names", "005_guild_storage_quota", "006_sessions_and_user_playlists",
+      "007_spotify_user_tokens", "008_guild_player_settings", "009_playlist_order",
+      "010_guild_onboarding", "011_bot_settings", "012_tidal_user_tokens", "013_cache_storage_locations",
+    ];
+    for (const name of existing) legacy.prepare("INSERT INTO Migration VALUES (?)").run(name);
+    runMigrations(legacy);
+    assert.deepEqual(legacy.prepare("SELECT id, guild_id FROM Playlist ORDER BY id").all(), [
+      { id: "ambiguous", guild_id: null },
+      { id: "owned", guild_id: "a" },
+      { id: "unknown", guild_id: null },
+    ]);
+  } finally {
+    legacy.close();
   }
 });

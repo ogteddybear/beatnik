@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { config } from "../config";
 import { db } from "../db/client";
+import { EVENT_HISTORY } from "../db/guild-events";
 import { getGuildStorageLimit } from "../db/guild-settings";
 import { bucketName, isS3Configured } from "./s3";
 
@@ -39,6 +40,22 @@ export function recordLocalCacheFile(guildId: string, id: string, bytes: number)
 
 export function forgetLocalCacheFile(guildId: string, id: string): void {
   db.prepare("DELETE FROM LocalCacheFiles WHERE guild_id = ? AND track_id = ?").run(guildId, id);
+}
+
+export function cacheCopySources(guildId: string, id: string, providerId: string) {
+  return db.prepare<[string, string, string, string, string], { guild_id: string }>(`
+    SELECT DISTINCT copy.guild_id FROM CacheStorageLocations copy
+    WHERE copy.track_id = ? AND copy.guild_id <> ?
+      AND (copy.backend = 'local' OR copy.bucket_name = ?)
+      AND ? = (
+        SELECT json_extract(CASE WHEN json_valid(metadata) THEN metadata END, '$.providerId')
+        FROM ${EVENT_HISTORY}
+        WHERE guild_id = copy.guild_id AND event_type = 'library' AND action IN ('download', 'cache_copy')
+          AND json_extract(CASE WHEN json_valid(metadata) THEN metadata END, '$.trackId') = ?
+        ORDER BY id DESC LIMIT 1
+      )
+    ORDER BY copy.guild_id <> 'global', copy.guild_id
+  `).all(id, guildId, isS3Configured() ? bucketName : "", providerId, id);
 }
 
 export function replaceLocalCacheInventory(files: { guildId: string; id: string; bytes: number }[]) {

@@ -10,7 +10,9 @@ import { inlineCode } from "discord.js";
 export const autocomplete: AutocompleteHandler = async (interaction) => {
   const focusedValue = interaction.options.getFocused(true);
   if (focusedValue.name === "playlist-name") {
-    const savedPlaylists = playlists.all();
+    const savedPlaylists = interaction.guildId
+      ? playlists.all(interaction.guildId).filter((playlist) => playlist.guild_id === interaction.guildId)
+      : [];
     const choices = savedPlaylists.map((sp) => ({
       name: sp.title,
       value: sp.int_id,

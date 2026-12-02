@@ -8,6 +8,7 @@ export interface DatabaseTrack extends ProviderTrack {
 export interface DatabasePlaylist extends Omit<ProviderPlaylist, "tracks"> {
   int_id: number;
   lastUpdated: string;
+  guild_id: string | null;
 }
 
 // virtual interface

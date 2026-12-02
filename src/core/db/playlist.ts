@@ -3,42 +3,48 @@ import type { ProviderPlaylist } from "@/providers";
 import { db } from "./client";
 import type { DatabasePlaylist, DatabasePlaylistWithTracks, DatabaseTrack } from "./types";
 
-function getPlaylist(int_id: number) {
-  const stmt = db.prepare<[number], DatabasePlaylist>("SELECT * FROM playlist WHERE int_id = ?");
-  return stmt.get(int_id);
+function getPlaylist(guildId: string, int_id: number) {
+  return db.prepare<[number, string], DatabasePlaylist>(
+    "SELECT * FROM Playlist WHERE int_id = ? AND guild_id IN (?, 'global')",
+  ).get(int_id, guildId);
 }
 
-function doesPlaylistExist(id: string) {
-  const matches = db
-    .prepare<[string], DatabasePlaylist>("SELECT * FROM playlist WHERE id = ?")
-    .all(id);
-  return matches.length !== 0;
+function getOwnedPlaylist(guildId: string, id: string, providerId: string) {
+  return db.prepare<[string, string, string], DatabasePlaylist>(
+    "SELECT * FROM Playlist WHERE guild_id = ? AND id = ? AND providerId = ? ORDER BY int_id LIMIT 1",
+  ).get(guildId, id, providerId);
 }
 
-function getPlaylists() {
+function getPlaylists(guildId: string, limit = -1, offset = 0) {
   return db
-    .prepare<[], Pick<DatabasePlaylist, "int_id" | "title">>("SELECT title, int_id FROM playlist")
-    .all();
+    .prepare<[string, number, number], Pick<DatabasePlaylist, "int_id" | "title" | "guild_id">>(`
+      SELECT title, int_id, guild_id FROM Playlist WHERE guild_id IN (?, 'global')
+      ORDER BY title COLLATE NOCASE, int_id LIMIT ? OFFSET ?
+    `)
+    .all(guildId, limit, offset);
 }
 
-function getSavedPlaylistById(id: string) {
+function getSavedPlaylistById(guildId: string | undefined, id: string, providerId: string) {
   const playlist = db
-    .prepare<[string], DatabasePlaylist>("SELECT * FROM playlist WHERE id = ? LIMIT 1")
-    .get(id);
+    .prepare<[string, string, string, string], DatabasePlaylist>(`
+      SELECT * FROM Playlist WHERE id = ? AND providerId = ? AND guild_id IN (?, 'global')
+      ORDER BY guild_id = ? DESC, int_id LIMIT 1
+    `)
+    .get(id, providerId, guildId ?? "global", guildId ?? "global");
 
   if (!playlist) return undefined;
 
   const tracks = db
-    .prepare<[number], DatabaseTrack>("SELECT * FROM track WHERE playlistId = ?")
+    .prepare<[number], DatabaseTrack>("SELECT * FROM Track WHERE playlistId = ? ORDER BY playlistIdx")
     .all(playlist.int_id);
 
   return { ...playlist, tracks } as DatabasePlaylistWithTracks;
 }
 
-function savePlaylist(playlistData: ProviderPlaylist) {
+function savePlaylist(guildId: string, playlistData: ProviderPlaylist) {
   const insertPlaylist = db.prepare<Omit<DatabasePlaylist, "int_id">>(`
-    INSERT INTO playlist (id, url, title, authorName, lastUpdated, providerId)
-    VALUES (@id, @url, @title, @authorName, @lastUpdated, @providerId)
+    INSERT INTO playlist (id, url, title, authorName, lastUpdated, providerId, guild_id)
+    VALUES (@id, @url, @title, @authorName, @lastUpdated, @providerId, @guild_id)
   `);
 
   const insertTrack = db.prepare<Omit<DatabaseTrack, "int_id">>(`
@@ -49,6 +55,7 @@ function savePlaylist(playlistData: ProviderPlaylist) {
   const transaction = db.transaction((data: ProviderPlaylist) => {
     const { lastInsertRowid } = insertPlaylist.run({
       providerId: data.providerId,
+      guild_id: guildId,
       id: data.id,
       url: data.url,
       title: data.title,
@@ -70,10 +77,8 @@ function savePlaylist(playlistData: ProviderPlaylist) {
   return transaction(playlistData);
 }
 
-function updateSavedPlaylist(playlistData: ProviderPlaylist) {
-  const existingPlaylist = db
-    .prepare<[string], DatabasePlaylist>("SELECT * FROM Playlist WHERE id = ? LIMIT 1")
-    .get(playlistData.id);
+function updateSavedPlaylist(guildId: string, playlistData: ProviderPlaylist) {
+  const existingPlaylist = getOwnedPlaylist(guildId, playlistData.id, playlistData.providerId);
 
   if (!existingPlaylist) return null;
 
@@ -85,10 +90,20 @@ function updateSavedPlaylist(playlistData: ProviderPlaylist) {
   `);
 
   const transaction = db.transaction(() => {
+    const savedArtwork = new Map(
+      db.prepare<[number], Pick<DatabaseTrack, "id" | "providerId" | "thumbnailUrl">>(
+        "SELECT id, providerId, thumbnailUrl FROM Track WHERE playlistId = ?",
+      ).all(existingPlaylist.int_id)
+        .filter(({ thumbnailUrl }) => thumbnailUrl && thumbnailUrl !== "Unknown")
+        .map((track) => [JSON.stringify([track.providerId, track.id]), track.thumbnailUrl]),
+    );
     deleteTracks.run(existingPlaylist.int_id);
     for (const track of playlistData.tracks) {
       insertTrack.run({
         ...track,
+        thumbnailUrl: track.thumbnailUrl && track.thumbnailUrl !== "Unknown"
+          ? track.thumbnailUrl
+          : (savedArtwork.get(JSON.stringify([track.providerId, track.id])) ?? track.thumbnailUrl),
         playlistId: existingPlaylist.int_id,
         playlistIdx: playlistData.tracks.indexOf(track),
       });
@@ -98,13 +113,9 @@ function updateSavedPlaylist(playlistData: ProviderPlaylist) {
   return transaction();
 }
 
-function deleteSavedPlaylist(int_id: number) {
-  const stmt = db.prepare<[number], DatabasePlaylist>(
-    "SELECT title FROM playlist WHERE int_id = ?",
-  );
-  const result = stmt.get(int_id);
-  db.prepare<[number]>("DELETE FROM Playlist WHERE int_id = ?").run(int_id);
-  return { title: result?.title ?? "Unknown" };
+function deleteSavedPlaylist(guildId: string, int_id: number) {
+  db.prepare<[number, string]>("DELETE FROM Playlist WHERE int_id = ? AND guild_id = ?")
+    .run(int_id, guildId);
 }
 
 function getPlaylistCount() {
@@ -115,7 +126,7 @@ function getPlaylistCount() {
 export const playlists = {
   getInfo: getPlaylist,
   getTracks: getSavedPlaylistById,
-  exists: doesPlaylistExist,
+  getOwned: getOwnedPlaylist,
   count: getPlaylistCount,
   update: updateSavedPlaylist,
   delete: deleteSavedPlaylist,

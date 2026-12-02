@@ -432,6 +432,20 @@ Quota usage includes local files and uploads recorded in SQLite; objects added
 or removed directly in Tigris are not reconciled.
 
 ## 🎵 Usage
+Use `/load browse page:1` to browse saved library playlists in pages of ten.
+The list includes playlists saved in the current server and explicitly global
+playlists. Only the owning server can update or remove a server playlist.
+Existing playlists with no unambiguous server in the import history are hidden
+until ownership is assigned; re-add the playlist in the intended server to
+create a scoped copy.
+
+When adding a track, the bot can reuse a global or other server's audio cache
+if its download history identifies the same provider and track. The copy is
+saved under the destination server's cache key, counts toward its quota, and
+is logged as `library/cache_copy`. Playlist metadata and artwork stay with the
+destination playlist. Displayed artwork uses the existing image cache keyed
+by the artwork URL.
+
 Sashimi uses Discord slash commands. You can type `/` in any text channel, and then click the Sashimi icon to see all the commands with descriptions.
 
 |Command| Description | Options |

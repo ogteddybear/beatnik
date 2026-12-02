@@ -12,6 +12,7 @@ import type { AutocompleteHandler, CommandExecuter } from "@/discord/commands";
 import { enqueueAndPlay } from "@/discord/playback";
 import { enqueueTracksAndPlay } from "@/discord/playback";
 import type { ProviderTrack } from "@/providers";
+import { escapeMarkdown, MessageFlags } from "discord.js";
 
 export const autocomplete: AutocompleteHandler = async (interaction) => {
   const focusedValue = interaction.options.getFocused(true);
@@ -28,7 +29,7 @@ export const autocomplete: AutocompleteHandler = async (interaction) => {
     return;
   }
   if (focusedValue.name === "playlist") {
-    const savedPlaylists = playlists.all();
+    const savedPlaylists = interaction.guildId ? playlists.all(interaction.guildId) : [];
     const choices = savedPlaylists.map((sp) => ({
       name: sp.title,
       value: sp.int_id,
@@ -39,7 +40,7 @@ export const autocomplete: AutocompleteHandler = async (interaction) => {
         .slice(0, 25),
     );
   } else if (focusedValue.name === "track") {
-    const allTracks = tracks.all();
+    const allTracks = interaction.guildId ? tracks.all(interaction.guildId) : [];
     const choices = allTracks.map((t) => ({
       name: `${t.title} (${t.channelName})`.slice(0, 100),
       value: t.int_id,
@@ -55,9 +56,25 @@ export const autocomplete: AutocompleteHandler = async (interaction) => {
 export const execute: CommandExecuter = async (interaction) => {
   const guildId = interaction.guildId;
   if (!guildId) return;
+  const subcommand = interaction.options.getSubcommand();
+  if (subcommand === "browse") {
+    const page = interaction.options.getInteger("page") ?? 1;
+    const size = 10;
+    const entries = playlists.all(guildId, size + 1, (page - 1) * size);
+    const names = entries.slice(0, size).map((entry) => {
+      const label = entry.guild_id === "global" ? " (global)" : "";
+      return `• ${escapeMarkdown(entry.title.slice(0, 100))}${label}`;
+    });
+    const next = entries.length > size ? ` · Next: \`/load browse page:${page + 1}\`` : "";
+    await interaction.reply({
+      content: `**Saved playlists · Page ${page}**${next}\n${names.join("\n") || "No playlists on this page."}`,
+      flags: MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
   await startChannelReply(interaction, "Loading from the library...");
 
-  const subcommand = interaction.options.getSubcommand();
   const playNext = interaction.options.getBoolean("next") ?? false;
   let isShuffle = interaction.options.getBoolean("shuffle") ?? false;
   let providerId: string | undefined;
@@ -97,9 +114,9 @@ export const execute: CommandExecuter = async (interaction) => {
   const queryUrls: string[] = [];
 
   if (subcommand === "all") {
-    const allPlaylistIds = playlists.all().map((pl) => pl.int_id);
+    const allPlaylistIds = playlists.all(guildId).map((pl) => pl.int_id);
     allPlaylistIds.forEach((int_id) => {
-      const playlist = playlists.getInfo(int_id);
+      const playlist = playlists.getInfo(guildId, int_id);
       if (playlist?.url) queryUrls.push(playlist.url);
     });
     isShuffle = true;
@@ -107,7 +124,7 @@ export const execute: CommandExecuter = async (interaction) => {
 
   if (subcommand === "playlist") {
     const playlistIntId = interaction.options.getInteger("playlist", true);
-    const playlist = playlists.getInfo(playlistIntId);
+    const playlist = playlists.getInfo(guildId, playlistIntId);
     if (!playlist) {
       await editCommandReply(interaction, "No playlist found.");
       return;
@@ -119,7 +136,7 @@ export const execute: CommandExecuter = async (interaction) => {
 
   if (subcommand === "track") {
     const trackIntId = interaction.options.getInteger("track", true);
-    const track = tracks.getInternal(trackIntId);
+    const track = tracks.findLibrary(guildId, trackIntId);
     if (!track) {
       await editCommandReply(interaction, "No track found.");
       return;
@@ -128,5 +145,5 @@ export const execute: CommandExecuter = async (interaction) => {
     providerId = track.providerId;
   }
 
-  await enqueueAndPlay(interaction, queryUrls, { shuffle: isShuffle, playNext, onQueued });
+  await enqueueAndPlay(interaction, [...new Set(queryUrls)], { shuffle: isShuffle, playNext, onQueued });
 };

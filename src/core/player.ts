@@ -146,6 +146,7 @@ export class CorePlayer {
     origin?: PlaybackOrigin,
   ): Promise<QueuedTrack[]> {
     const { metadata, type, provider } = await resolveQuery(query, true, {
+      guildId: this.guildId,
       requestingUserId: userId,
     });
     let tracks: ProviderTrack[] = [];

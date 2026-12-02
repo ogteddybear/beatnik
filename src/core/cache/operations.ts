@@ -13,7 +13,9 @@ import {
   countCacheFiles,
   downloadPlaylist,
   downloadToCache,
+  logLibraryStream,
   migrateCacheNames,
+  openCacheCopy,
   removeDownload,
 } from "./disk";
 import {
@@ -37,15 +39,15 @@ export interface LibraryActor {
   username: string;
 }
 function recordDownload(guildId: string, actor?: LibraryActor) {
-  return (track: ProviderTrack) =>
+  return (track: ProviderTrack, sourceGuildId?: string) =>
     logEvent({
       guildId,
       ...actor,
       eventType: "library",
-      action: "download",
+      action: sourceGuildId ? "cache_copy" : "download",
       trackId: track.id,
       trackName: track.title,
-      metadata: { providerId: track.providerId },
+      metadata: { providerId: track.providerId, sourceGuildId },
     });
 }
 
@@ -100,28 +102,21 @@ export async function addTrackToLibrary(
       }
       if (!isProviderEnabled(provider.id))
         throw new Error("This provider is disabled by the bot owner.");
-      log({
-        component: "CORE",
-        name: "CACHE",
-        message: `Library stream_requested provider=${provider.id} track=${track.id}`,
-      });
+      const cached = await openCacheCopy(guildId, track.id, provider.id, signal);
+      if (!cached) logLibraryStream("requested", provider.id, track.id);
       const stream = await awaitDownload(
-        provider.getStream(track.id, signal),
+        cached ? Promise.resolve(cached.stream) : provider.getStream(track.id, signal),
         signal,
         "stream_acquisition",
         (late) => late.destroy(),
       );
-      log({
-        component: "CORE",
-        name: "CACHE",
-        message: `Library stream_ready provider=${provider.id} track=${track.id}`,
-      });
+      if (!cached) logLibraryStream("ready", provider.id, track.id);
       if (
         !(await downloadToCache(
           guildId,
           track.id,
           stream,
-          () => recordDownload(guildId, actor)(track),
+          () => recordDownload(guildId, actor)(track, cached?.sourceGuildId),
           { ...actor, trackName: track.title },
           signal,
         ))
@@ -159,7 +154,7 @@ export async function addTrackToLibrary(
 
 export async function deleteTrackFromLibrary(guildId: string, int_id: number) {
   const trackRecord = tracks.getInternal(int_id);
-  if (!trackRecord) return;
+  if (!trackRecord || trackRecord.playlistId !== null) return;
   await removeDownload(guildId, trackRecord.id);
   await removeDownload("global", trackRecord.id);
   tracks.delete(int_id);
@@ -173,11 +168,11 @@ export async function addPlaylistToLibrary(
   onProgress?: (track: ProviderTrack, index: number, total: number) => void | Promise<void>,
   actor?: LibraryActor,
 ): Promise<LibraryOperationResult> {
-  const playlistExists = playlists.exists(playlistData.id);
+  const playlistExists = !!playlists.getOwned(guildId, playlistData.id, playlistData.providerId);
   if (playlistExists) {
-    playlists.update(playlistData);
+    playlists.update(guildId, playlistData);
   } else {
-    playlists.create(playlistData);
+    playlists.create(guildId, playlistData);
   }
   const downloaded = new Set<ProviderTrack>();
   const { completed, errors, timedOut } = await downloadPlaylist(
@@ -185,9 +180,9 @@ export async function addPlaylistToLibrary(
     playlistData,
     provider,
     onProgress,
-    (track) => {
+    (track, sourceGuildId) => {
       downloaded.add(track);
-      recordDownload(guildId, actor)(track);
+      recordDownload(guildId, actor)(track, sourceGuildId);
     },
     actor,
   );
@@ -207,8 +202,8 @@ export async function updatePlaylistInLibrary(
   onProgress?: (track: ProviderTrack, index: number, total: number) => void | Promise<void>,
   actor?: LibraryActor,
 ) {
-  const existingPlaylistData = playlists.getInfo(playlistIntId);
-  if (!existingPlaylistData) throw new Error(`${playlistIntId} Playlist does not exist`);
+  const existingPlaylistData = playlists.getInfo(guildId, playlistIntId);
+  if (existingPlaylistData?.guild_id !== guildId) return;
 
   const provider = providers.find((p) => p.id === existingPlaylistData.providerId);
   if (!provider) throw new Error(`No provider found for ${existingPlaylistData.providerId}`);
@@ -240,17 +235,15 @@ export async function updatePlaylistInLibrary(
 }
 
 export async function deletePlaylistFromLibrary(guildId: string, playlist_int_id: number) {
-  const playlist = playlists.getInfo(playlist_int_id);
-  if (!playlist) return;
+  const playlist = playlists.getInfo(guildId, playlist_int_id);
+  if (playlist?.guild_id !== guildId) return;
   const trackRecords = tracks.inPlaylist(playlist_int_id);
-  const rmPromises = trackRecords.flatMap((t) => [
-    removeDownload(guildId, t.id),
-    removeDownload("global", t.id),
-  ]);
+  const rmPromises = trackRecords.map((t) => removeDownload(guildId, t.id));
   await Promise.all(rmPromises);
+  playlists.delete(guildId, playlist_int_id);
 
   return {
-    ...playlists.delete(playlist_int_id),
+    title: playlist.title,
     providerId: playlist.providerId,
     url: playlist.url,
     tracks: trackRecords,

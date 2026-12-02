@@ -119,7 +119,6 @@ async function getDatabaseClient() {
   db.exec(applicationStateSchema);
   db.exec(spotifyUserSchema);
   db.exec(tidalUserSchema);
-  runMigrations(db);
   return db;
 }
 
@@ -131,3 +130,4 @@ archiveDb.exec(eventSchema);
 ensureGuildEventColumns(archiveDb);
 // DELETE journals enable atomic commits across attached files on this disk.
 db.prepare("ATTACH DATABASE ? AS event_archive").run(archivePath);
+runMigrations(db);

@@ -42,7 +42,7 @@ export const execute: CommandExecuter = async (interaction) => {
       message: `Library metadata_requested guild=${guildId}`,
     });
     const { type, metadata, provider } = await withDownloadTimeout(
-      () => resolveQuery(query, true, { requestingUserId: actor.userId }),
+      () => resolveQuery(query, true, { requestingUserId: actor.userId, guildId }),
       "metadata",
     );
     soundcloud = provider.id === "soundcloud";

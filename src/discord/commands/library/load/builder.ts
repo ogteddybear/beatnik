@@ -4,6 +4,12 @@ export const builder = new SlashCommandBuilder()
   .setName("load")
   .setDescription("Load music from your library.")
   .addSubcommand((sc) =>
+    sc.setName("browse").setDescription("Browse this server's saved and global playlists.")
+      .addIntegerOption((option) =>
+        option.setName("page").setDescription("Page number.").setMinValue(1).setMaxValue(100_000),
+      ),
+  )
+  .addSubcommand((sc) =>
     sc
       .setName("custom")
       .setDescription("Load one of your web playlists.")
