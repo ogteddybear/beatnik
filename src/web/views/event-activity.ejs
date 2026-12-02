@@ -1,0 +1,48 @@
+<section aria-labelledby="activity-heading" class="page-section panel">
+  <h2 id="activity-heading" class="h4 mb-4"><%= allGuilds ? 'Live events · All servers' : 'Event history' %></h2>
+  <form id="activity-filters" class="row g-3 align-items-end mb-4" aria-describedby="filter-help">
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
+      <label class="form-label" for="range">Range</label>
+      <select class="form-select" id="range" name="range">
+        <option value="1">Last 24 hours</option>
+        <option value="7" selected>Last 7 days</option>
+        <option value="30">Last 30 days</option>
+        <option value="custom">Custom (max 90 days)</option>
+      </select>
+    </div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
+      <label class="form-label" for="from">From (UTC)</label>
+      <input class="form-control" id="from" name="from" type="date" />
+    </div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
+      <label class="form-label" for="to">Through (UTC)</label>
+      <input class="form-control" id="to" name="to" type="date" />
+    </div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
+      <label class="form-label" for="type">Event type</label>
+      <select class="form-select" id="type" name="type">
+        <option value="">All</option><option value="command">Command</option>
+        <option value="player">Player</option><option value="command_error">Command error</option>
+        <option value="player_error">Player error</option><option value="library">Library (includes downloads)</option>
+        <option value="voice">Voice</option><option value="volume">Volume</option>
+        <option value="live">Live radio</option>
+      </select>
+    </div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
+      <label class="form-label" for="action">Action or command</label>
+      <input class="form-control" id="action" name="action" maxlength="64" placeholder="play, download, join…" />
+    </div>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
+      <label class="form-label" for="user">User ID</label>
+      <input class="form-control" id="user" name="user" inputmode="numeric" maxlength="20" />
+    </div>
+    <div class="col-12"><p class="small text-secondary" id="filter-help">Custom dates use UTC. Action names must match exactly.</p><button class="btn btn-primary" type="submit">Apply filters</button></div>
+  </form>
+  <div class="table-responsive">
+    <table class="table table-dark table-striped align-middle activity-table">
+      <thead><tr><th>Time</th><% if (allGuilds) { %><th>Server</th><% } %><th>User</th><th>Event type</th><th>Action</th><th class="event-details">Details</th></tr></thead>
+      <tbody id="activity-rows" class="placeholder-glow" aria-busy="true"><%- include('table-placeholders', { columns: allGuilds ? 6 : 5 }) %></tbody>
+    </table>
+  </div>
+  <button id="load-older" class="btn btn-outline-secondary mt-4" type="button" hidden>Load older activity</button>
+</section>

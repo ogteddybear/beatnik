@@ -539,6 +539,8 @@
   }
 
   const guildId = document.body.dataset.guildId;
+  const allGuildEvents = mode === "events";
+  const activityColumns = allGuildEvents ? 6 : 5;
   const base = `/api/admin/guilds/${encodeURIComponent(guildId || "")}`;
   const form = document.getElementById("activity-filters");
   const rows = document.getElementById("activity-rows");
@@ -589,6 +591,11 @@
       }
       row.append(cell);
     }
+    if (allGuildEvents) {
+      const server = document.createElement("td");
+      server.textContent = event.guildName || event.guildId || "Unknown server";
+      row.insertBefore(server, row.children[1]);
+    }
     return row;
   }
 
@@ -608,14 +615,15 @@
     }
     if (rows.lastElementChild) oldestId = Number(rows.lastElementChild.dataset.eventId);
     if (rows.firstElementChild) latestId = Number(rows.firstElementChild.dataset.eventId);
-    if (!rows.children.length) showTableMessage(rows, "No activity matches these filters.", 5);
+    if (!rows.children.length)
+      showTableMessage(rows, "No activity matches these filters.", activityColumns);
   }
 
   function activityUrl(extra = {}) {
     const params = new URLSearchParams(filters);
     if (rollingRange) params.set("to", String(Date.now() + 1));
     for (const [key, value] of Object.entries(extra)) params.set(key, String(value));
-    return `${base}/events?${params}`;
+    return `${allGuildEvents ? "/api/admin/events" : `${base}/events`}?${params}`;
   }
 
   async function loadActivity(kind) {
@@ -649,7 +657,7 @@
         const cell = showTableMessage(
           rows,
           "Activity couldn’t be loaded. Check the message above.",
-          5,
+          activityColumns,
         );
         retryButton(cell, () => loadActivity("initial"));
       }
@@ -704,7 +712,7 @@
     // Filter changes after a successful load use plain loading copy, not skeletons.
     if (activityLoaded || !rows.querySelector("[data-skeleton]")) {
       rows.replaceChildren();
-      showTableMessage(rows, "Loading activity…", 5);
+      showTableMessage(rows, "Loading activity…", activityColumns);
     }
     latestId = 0;
     oldestId = 0;
@@ -778,6 +786,10 @@
     document.getElementById("guild-list")?.setAttribute("aria-busy", "true");
     status.setAttribute("aria-busy", "true");
     try {
+      if (allGuildEvents) {
+        await loadActivity(latestId ? "live" : "initial");
+        return;
+      }
       if (mode === "detail") {
         const [summaryOkay, activityOkay] = await Promise.all([
           refreshDetailSummary(),
@@ -812,7 +824,7 @@
     }
   }
 
-  if (mode === "detail") {
+  if (mode === "detail" || allGuildEvents) {
     form.addEventListener("submit", applyFilters);
     older.addEventListener("click", () => void loadActivity("older"));
     applyFilters();

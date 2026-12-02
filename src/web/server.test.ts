@@ -428,6 +428,8 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
         /FLY_API_TOKEN|FLY_ORG_SLUG|Authorization/,
       );
       assert.equal((await request("/api/admin/guilds/managed/events", memberCookie)).status, 403);
+      assert.equal((await request("/api/admin/events", memberCookie)).status, 403);
+      assert.equal((await request("/api/admin/events", "")).status, 401);
       assert.equal((await request("/admin/guild/managed", memberCookie)).status, 302);
       assert.equal((await request("/api/admin/guilds/member/summary", memberCookie)).status, 403);
       const overview = await request("/api/admin/guilds", ownerCookie);
@@ -498,6 +500,9 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
       const { logEvent } = await import("@/core/db/guild-events");
       logEvent({ guildId: "managed", userId: "123", eventType: "command", action: "play" });
       logEvent({ guildId: "member", userId: "456", eventType: "player", action: "skip" });
+      const allEvents = await (await request("/api/admin/events", ownerCookie)).json();
+      assert(allEvents.events.some((event: { guildId: string }) => event.guildId === "managed"));
+      assert(allEvents.events.some((event: { guildId: string }) => event.guildId === "member"));
       logEvent({
         guildId: "managed",
         userId: "123",

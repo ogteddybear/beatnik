@@ -177,9 +177,65 @@ test("global statistics uses dedicated server-rendered subviews and a light init
         window.document.querySelectorAll('nav[aria-label="Statistics views"] a').length,
         2,
       );
-      assert.equal(window.document.querySelector('script[src="/static/dashboard-live.js"]'), null);
+      assert.equal(
+        Boolean(window.document.querySelector('script[src="/static/dashboard-live.js"]')),
+        statisticsTab === "events",
+      );
+      assert.equal(
+        Boolean(window.document.querySelector("#activity-rows")),
+        statisticsTab === "events",
+      );
     } finally {
       window.close();
     }
+  }
+});
+
+test("global events refresh from the live stream and identify each server", async () => {
+  const html = await ejs.renderFile("src/web/views/admin-statistics.ejs", {
+    ...locals,
+    statisticsTab: "events",
+  });
+  const { window } = new JSDOM(html, { runScripts: "outside-only" });
+  let refresh: (() => void) | undefined;
+  const requests: string[] = [];
+  Object.assign(window, {
+    sashimiLive: (callback: () => void) => {
+      refresh = callback;
+    },
+  });
+  Object.defineProperty(window.document, "hidden", { value: false });
+  window.fetch = async (url) => {
+    const path = String(url);
+    requests.push(path);
+    const recent = path.includes("since=1");
+    return Response.json({
+      events: [
+        {
+          id: recent ? 2 : 1,
+          guildName: recent ? "Second server" : "First server",
+          eventType: "command",
+          action: "play",
+        },
+      ],
+      hasMore: false,
+    });
+  };
+  try {
+    window.eval(await readFile("src/web/public/dashboard-live.js", "utf8"));
+    await flush();
+    assert(refresh);
+    refresh();
+    await flush();
+    assert(requests.every((url) => url.startsWith("/api/admin/events?")));
+    assert(requests.some((url) => url.includes("since=1")));
+    assert.deepEqual(
+      [...window.document.querySelectorAll("#activity-rows tr td:nth-child(2)")].map(
+        (cell) => cell.textContent,
+      ),
+      ["Second server", "First server"],
+    );
+  } finally {
+    window.close();
   }
 });

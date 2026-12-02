@@ -248,7 +248,7 @@ export function recentGuildCounts(from: number, to: number): Map<string, EventCo
 }
 
 export function guildEventPage(
-  guildId: string,
+  guildId: string | null,
   filters: EventFilters,
   options: { before?: number; since?: number; limit?: number } = {},
   archiveOnly = false,
@@ -258,8 +258,10 @@ export function guildEventPage(
     : filters.from < Date.now() - EVENT_RETENTION_MS
       ? EVENT_HISTORY
       : "main.GuildEvents";
-  const clauses = ["guild_id = ?", "created_at >= ?", "created_at < ?"];
-  const values: (string | number)[] = [guildId, filters.from, filters.to];
+  const scope = guildId === null ? "guild_id IS NOT NULL" : "guild_id = ?";
+  const guildParams = guildId === null ? [] : [guildId];
+  const clauses = [scope, "created_at >= ?", "created_at < ?"];
+  const values: (string | number)[] = [...guildParams, filters.from, filters.to];
   if (filters.eventType) {
     clauses.push("event_type = ?");
     values.push(filters.eventType);
@@ -274,20 +276,20 @@ export function guildEventPage(
   }
   if (options.before !== undefined) {
     const event = db
-      .prepare<[number, string], { created_at: number }>(
-        `SELECT created_at FROM ${source} WHERE id = ? AND guild_id = ?`,
+      .prepare<[number, ...string[]], { created_at: number }>(
+        `SELECT created_at FROM ${source} WHERE id = ? AND ${scope}`,
       )
-      .get(options.before, guildId);
+      .get(options.before, ...guildParams);
     if (!event) return { events: [], hasMore: false };
     clauses.push("(created_at, id) < (?, ?)");
     values.push(event.created_at, options.before);
   }
   if (options.since !== undefined) {
     const event = db
-      .prepare<[number, string], { created_at: number }>(
-        `SELECT created_at FROM ${source} WHERE id = ? AND guild_id = ?`,
+      .prepare<[number, ...string[]], { created_at: number }>(
+        `SELECT created_at FROM ${source} WHERE id = ? AND ${scope}`,
       )
-      .get(options.since, guildId);
+      .get(options.since, ...guildParams);
     if (!event) return { events: [], hasMore: false };
     clauses.push("(created_at, id) > (?, ?)");
     values.push(event.created_at, options.since);

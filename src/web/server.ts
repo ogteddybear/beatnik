@@ -962,21 +962,27 @@ export function createWebServer(
       return res.json(await storageView(req.params.guildId));
     },
   );
-  app.get("/api/admin/guilds/:guildId/events", async (req, res) => {
+  app.get(["/api/admin/events", "/api/admin/guilds/:guildId/events"], async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     if (!req.isAuthenticated() || !isDashboardUser(req.user)) return res.sendStatus(401);
     if (req.user.id !== ADMIN_USER_ID) return res.sendStatus(403);
-    if (!client.guilds.cache.has(req.params.guildId)) return res.sendStatus(404);
+    const guildId = req.params.guildId;
+    if (Array.isArray(guildId)) return res.sendStatus(400);
+    if (guildId !== undefined && !client.guilds.cache.has(guildId)) return res.sendStatus(404);
     const filters = parseEventFilters(req.query);
     const before = cursor(req.query.before);
     const since = cursor(req.query.since);
     if (!filters || Number.isNaN(before) || Number.isNaN(since) || (before && since))
       return res.sendStatus(400);
-    const page = guildEventPage(req.params.guildId, filters, { before, since });
+    const page = guildEventPage(guildId ?? null, filters, { before, since });
     return res.json({
       events: await Promise.all(
         page.events.map(async (event) => ({
           id: event.id,
+          ...(guildId === undefined && {
+            guildId: event.guild_id,
+            guildName: event.guild_id ? client.guilds.cache.get(event.guild_id)?.name : undefined,
+          }),
           time: new Date(event.created_at).toISOString(),
           user:
             event.username ??
