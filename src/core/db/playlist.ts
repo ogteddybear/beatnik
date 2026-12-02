@@ -27,10 +27,31 @@ function getPlaylistForLoad(guildId: string, intId: number) {
   return legacy ? getOwnedPlaylist(guildId, legacy.id, legacy.providerId) : undefined;
 }
 
+function findPlaylistForLoad(guildId: string, input: string) {
+  if (/^\d+$/.test(input) && Number.isSafeInteger(Number(input))) {
+    return getPlaylistForLoad(guildId, Number(input));
+  }
+  // Match an exact URL or title, preferring the current guild's copy.
+  let url = input;
+  try {
+    const parsed = new URL(input);
+    if (parsed.origin === "https://soundcloud.com") {
+      url = parsed.origin + parsed.pathname.replace(/\/+$/, "");
+    }
+  } catch {
+    // The input can also be a saved playlist title.
+  }
+  return db.prepare<[string, string, string, string], DatabasePlaylist>(`
+    SELECT * FROM Playlist WHERE guild_id IN (?, 'global')
+      AND (url = ? OR title = ? COLLATE NOCASE)
+    ORDER BY guild_id = ? DESC, int_id LIMIT 1
+  `).get(guildId, url, input, guildId);
+}
+
 function getPlaylists(guildId: string, limit = -1, offset = 0) {
   return db
-    .prepare<[string, number, number], Pick<DatabasePlaylist, "int_id" | "title" | "guild_id">>(`
-      SELECT title, int_id, guild_id FROM Playlist WHERE guild_id IN (?, 'global')
+    .prepare<[string, number, number], Pick<DatabasePlaylist, "int_id" | "title" | "guild_id" | "url">>(`
+      SELECT title, int_id, guild_id, url FROM Playlist WHERE guild_id IN (?, 'global')
       ORDER BY title COLLATE NOCASE, int_id LIMIT ? OFFSET ?
     `)
     .all(guildId, limit, offset);
@@ -138,6 +159,7 @@ function getPlaylistCount() {
 export const playlists = {
   getInfo: getPlaylist,
   getForLoad: getPlaylistForLoad,
+  findForLoad: findPlaylistForLoad,
   getTracks: getSavedPlaylistById,
   getOwned: getOwnedPlaylist,
   count: getPlaylistCount,

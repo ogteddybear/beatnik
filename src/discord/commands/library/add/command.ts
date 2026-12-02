@@ -91,6 +91,13 @@ export const execute: CommandExecuter = async (interaction) => {
       );
       return;
     }
+    if (type === "playlist" && operation.completed === 0) {
+      await progress(
+        `Playlist saved in this server. No new audio was needed. Find it with \`/load browse\` or \`/load playlist\`.`,
+        true,
+      );
+      return;
+    }
     if (operation.completed > 0) {
       record(
         "add",

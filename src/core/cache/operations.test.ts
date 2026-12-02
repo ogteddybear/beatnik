@@ -1,4 +1,5 @@
 import type { Provider, ProviderTrack } from "@/providers";
+import type { AutocompleteInteraction } from "discord.js";
 import Database from "better-sqlite3";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -116,6 +117,24 @@ test("downloads log names and actors only for successful new cache writes", asyn
     assert.equal(playlists.getForLoad("b", legacyId)?.int_id, playlists.getOwned("b", playlist.id, playlist.providerId)?.int_id);
     assert.equal(playlists.getForLoad("c", legacyId), undefined);
     assert.equal(playlists.getForLoad("b", owned.int_id), undefined);
+    assert.equal(playlists.findForLoad("a", playlist.url)?.int_id, owned.int_id);
+    assert.equal(playlists.findForLoad("b", "other list")?.title, "Other List");
+    assert.equal(playlists.findForLoad("c", "Other List"), undefined);
+    assert.equal(playlists.findForLoad("a", String(legacyId))?.int_id, owned.int_id);
+    const { autocomplete } = await import("../../discord/commands/library/load/command");
+    const suggestions = async (guildId: string, value: string) => {
+      let choices: unknown;
+      await autocomplete({
+        guildId,
+        options: { getFocused: () => ({ name: "playlist", value }) },
+        respond: async (result: unknown) => { choices = result; },
+      } as unknown as AutocompleteInteraction);
+      return choices;
+    };
+    assert.deepEqual(await suggestions("b", "Other List"), [
+      { name: "Other List", value: String(playlists.getOwned("b", playlist.id, playlist.providerId)?.int_id) },
+    ]);
+    assert.deepEqual(await suggestions("c", "Other List"), []);
     assert.equal(await deletePlaylistFromLibrary("a", legacyId), undefined);
     assert.equal(await updatePlaylistInLibrary("a", legacyId), undefined);
     assert.equal(tracks.findLibrary("a", "two", "test")?.thumbnailUrl, "");

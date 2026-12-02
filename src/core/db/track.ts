@@ -56,7 +56,7 @@ function getAllTracks(guildId: string) {
 
 function getTracksByPlaylist(int_id: number) {
   return db
-    .prepare<[number], DatabaseTrack>("SELECT * FROM Track WHERE playlistId = ?")
+    .prepare<[number], DatabaseTrack>("SELECT * FROM Track WHERE playlistId = ? ORDER BY playlistIdx, int_id")
     .all(int_id);
 }
 

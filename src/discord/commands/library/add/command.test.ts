@@ -215,6 +215,8 @@ test("/add returns a clean timeout when scdl.downloadTrack never resolves", asyn
     assert.deepEqual(deadlines.slice(firstPlaylistDeadline), [60_000, ...Array(50).fill(120_000)]);
     assert.equal(replies[firstPlaylistReply + 1], "Downloading track 1/50: Test track…");
     assert.equal(replies.at(-1), "Added 50 tracks to the library.");
+    await execute(interaction);
+    assert.match(replies.at(-1) ?? "", /Playlist saved in this server\. No new audio was needed/);
     const playlistAdd = db
       .prepare<[], { metadata: string }>(
         "SELECT metadata FROM GuildEvents WHERE event_type = 'library' AND action = 'add' ORDER BY id DESC",

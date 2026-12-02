@@ -31,14 +31,19 @@ export const autocomplete: AutocompleteHandler = async (interaction) => {
   }
   if (focusedValue.name === "playlist") {
     const savedPlaylists = interaction.guildId ? playlists.all(interaction.guildId) : [];
-    const choices = savedPlaylists.map((sp) => ({
-      name: sp.title,
-      value: sp.int_id,
-    }));
+    const input = String(focusedValue.value).trim();
+    const query = input.toLowerCase();
+    const match = interaction.guildId && input
+      ? playlists.findForLoad(interaction.guildId, input)
+      : undefined;
     await interaction.respond(
-      choices
-        .filter((c) => c.name.toLocaleUpperCase().includes(focusedValue.value.toLocaleUpperCase()))
-        .slice(0, 25),
+      savedPlaylists
+        .filter((entry) =>
+          entry.int_id === match?.int_id || entry.title.toLowerCase().includes(query) ||
+          entry.url.toLowerCase().includes(query),
+        )
+        .slice(0, 25)
+        .map((entry) => ({ name: entry.title.slice(0, 100), value: String(entry.int_id) })),
     );
   } else if (focusedValue.name === "track") {
     const allTracks = interaction.guildId ? tracks.all(interaction.guildId) : [];
@@ -124,13 +129,13 @@ export const execute: CommandExecuter = async (interaction) => {
   }
 
   if (subcommand === "playlist") {
-    const playlistIntId = interaction.options.getInteger("playlist", true);
-    const playlist = playlists.getForLoad(guildId, playlistIntId);
+    const input = String(interaction.options.get("playlist", true).value).trim();
+    const playlist = playlists.findForLoad(guildId, input);
     log({
       component: "DISCORD",
       name: "LIBRARY",
       level: playlist ? "INFO" : "WARN",
-      message: `Library playlist_load guild=${guildId} requested=${playlistIntId} resolved=${playlist?.int_id ?? "none"}`,
+      message: `Library playlist_load guild=${guildId} requested=${/^\d{1,16}$/.test(input) ? input : "title_or_url"} resolved=${playlist?.int_id ?? "none"}`,
     });
     if (!playlist) {
       await editCommandReply(
@@ -139,9 +144,15 @@ export const execute: CommandExecuter = async (interaction) => {
       );
       return;
     }
-    queryUrls.push(playlist.url);
     providerId = playlist.providerId;
     source = libraryPlaylistSource(playlist.url);
+    const savedTracks = tracks.inPlaylist(playlist.int_id);
+    if (!savedTracks.length) {
+      await editCommandReply(interaction, "This saved playlist has no tracks.");
+      return;
+    }
+    await enqueueTracksAndPlay(interaction, savedTracks, { shuffle: isShuffle, playNext, onQueued });
+    return;
   }
 
   if (subcommand === "track") {

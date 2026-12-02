@@ -31,10 +31,10 @@ export const builder = new SlashCommandBuilder()
     sc
       .setName("playlist")
       .setDescription("Load a saved playlist.")
-      .addIntegerOption((option) =>
+      .addStringOption((option) =>
         option
           .setName("playlist")
-          .setDescription("The saved playlist.")
+          .setDescription("Select a saved playlist, or enter its title or URL.")
           .setRequired(true)
           .setAutocomplete(true),
       )
