@@ -15,6 +15,18 @@ function getOwnedPlaylist(guildId: string, id: string, providerId: string) {
   ).get(guildId, id, providerId);
 }
 
+function getPlaylistForLoad(guildId: string, intId: number) {
+  const visible = getPlaylist(guildId, intId);
+  if (visible) return visible;
+
+  // Old Discord selections may still refer to a row left unassigned by migration.
+  // Use it only as an alias for a copy the current guild has already imported.
+  const legacy = db.prepare<[number], Pick<DatabasePlaylist, "id" | "providerId">>(`
+    SELECT id, providerId FROM Playlist WHERE int_id = ? AND guild_id IS NULL
+  `).get(intId);
+  return legacy ? getOwnedPlaylist(guildId, legacy.id, legacy.providerId) : undefined;
+}
+
 function getPlaylists(guildId: string, limit = -1, offset = 0) {
   return db
     .prepare<[string, number, number], Pick<DatabasePlaylist, "int_id" | "title" | "guild_id">>(`
@@ -125,6 +137,7 @@ function getPlaylistCount() {
 
 export const playlists = {
   getInfo: getPlaylist,
+  getForLoad: getPlaylistForLoad,
   getTracks: getSavedPlaylistById,
   getOwned: getOwnedPlaylist,
   count: getPlaylistCount,

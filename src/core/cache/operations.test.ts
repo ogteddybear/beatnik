@@ -107,6 +107,17 @@ test("downloads log names and actors only for successful new cache writes", asyn
     assert.deepEqual(playlists.all("a").map(({ title }) => title), ["List", "Shared List"]);
     assert.deepEqual(playlists.all("b", 1, 1).map(({ title }) => title), ["Shared List"]);
     assert.equal(playlists.getTracks("b", playlist.id, playlist.providerId)?.title, "Other List");
+    const legacy = db.prepare(`
+      INSERT INTO Playlist (id, url, title, authorName, lastUpdated, providerId)
+      VALUES (?, ?, 'Unassigned legacy row', ?, ?, ?)
+    `).run(playlist.id, playlist.url, playlist.authorName, new Date().toISOString(), playlist.providerId);
+    const legacyId = Number(legacy.lastInsertRowid);
+    assert.equal(playlists.getForLoad("a", legacyId)?.int_id, owned.int_id);
+    assert.equal(playlists.getForLoad("b", legacyId)?.int_id, playlists.getOwned("b", playlist.id, playlist.providerId)?.int_id);
+    assert.equal(playlists.getForLoad("c", legacyId), undefined);
+    assert.equal(playlists.getForLoad("b", owned.int_id), undefined);
+    assert.equal(await deletePlaylistFromLibrary("a", legacyId), undefined);
+    assert.equal(await updatePlaylistInLibrary("a", legacyId), undefined);
     assert.equal(tracks.findLibrary("a", "two", "test")?.thumbnailUrl, "");
     assert.equal(tracks.findLibrary("b", "two", "test")?.thumbnailUrl, "https://i.ytimg.com/other-art.jpg");
     playlists.update("b", { ...playlist, tracks: [{ ...track("two"), thumbnailUrl: "Unknown" }] });

@@ -12,6 +12,7 @@ import type { AutocompleteHandler, CommandExecuter } from "@/discord/commands";
 import { enqueueAndPlay } from "@/discord/playback";
 import { enqueueTracksAndPlay } from "@/discord/playback";
 import type { ProviderTrack } from "@/providers";
+import { log } from "@/shared";
 import { escapeMarkdown, MessageFlags } from "discord.js";
 
 export const autocomplete: AutocompleteHandler = async (interaction) => {
@@ -124,9 +125,18 @@ export const execute: CommandExecuter = async (interaction) => {
 
   if (subcommand === "playlist") {
     const playlistIntId = interaction.options.getInteger("playlist", true);
-    const playlist = playlists.getInfo(guildId, playlistIntId);
+    const playlist = playlists.getForLoad(guildId, playlistIntId);
+    log({
+      component: "DISCORD",
+      name: "LIBRARY",
+      level: playlist ? "INFO" : "WARN",
+      message: `Library playlist_load guild=${guildId} requested=${playlistIntId} resolved=${playlist?.int_id ?? "none"}`,
+    });
     if (!playlist) {
-      await editCommandReply(interaction, "No playlist found.");
+      await editCommandReply(
+        interaction,
+        "That playlist isn’t saved in this server. Select it again from `/load playlist`, or use `/load browse` to see what’s available.",
+      );
       return;
     }
     queryUrls.push(playlist.url);
