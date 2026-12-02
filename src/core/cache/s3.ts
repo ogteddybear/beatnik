@@ -41,6 +41,7 @@ export async function uploadFile(
   bytes: number,
   contentType: string,
   signal?: AbortSignal,
+  createOnly = false,
 ): Promise<void> {
   const body = createReadStream(filePath);
   try {
@@ -51,6 +52,7 @@ export async function uploadFile(
         Body: body,
         ContentLength: bytes,
         ContentType: contentType,
+        IfNoneMatch: createOnly ? "*" : undefined,
       }),
       { abortSignal: signal },
     );
@@ -77,13 +79,18 @@ export function getPresignedUrl(key: string, expiresInSeconds = 3600): Promise<s
   });
 }
 
-export async function getObjectStream(key: string): Promise<Readable | undefined> {
-  if (!(await objectExists(key))) return;
+export async function getObjectStream(
+  key: string,
+  signal?: AbortSignal,
+): Promise<Readable | undefined> {
+  if (!(await objectExists(key, signal))) return;
   const url = await getPresignedUrl(key);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);
   try {
-    const response = await fetch(url, { signal: controller.signal });
+    const response = await fetch(url, {
+      signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+    });
     if (response.ok && response.body) {
       // fetch returns DOM ReadableStream; Readable.fromWeb expects node:stream/web's
       // structurally-identical type. Cast through unknown to satisfy TS.

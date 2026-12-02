@@ -4,6 +4,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 
+import { migrateLocalCacheToS3 } from "./core/cache/disk";
 import { testLibraryConnection } from "./core/cache/operations";
 import { startEventArchiver } from "./core/db/event-archive";
 import { initProviders, prepareSessionShutdown } from "./core/manager";
@@ -35,10 +36,15 @@ const server = app.listen(port, "0.0.0.0", () => {
 });
 startEventArchiver();
 installProcessErrorHandlers();
+const cacheMigration = new AbortController();
+void migrateLocalCacheToS3(cacheMigration.signal).catch((error: unknown) => {
+  console.error("Unable to run S3 cache migration:", error instanceof Error ? error.name : error);
+});
 let stopping = false;
 const shutdown = () => {
   if (stopping) return;
   stopping = true;
+  cacheMigration.abort();
   prepareSessionShutdown();
   destroyAllVoiceSessions();
   client.destroy();

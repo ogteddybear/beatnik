@@ -420,8 +420,16 @@ Set these on Fly to enable external caching:
 
 If the access key, secret key, or bucket name is unset, the bot falls back to
 local disk caching under `LIBRARY_PATH`. Existing local files remain playable
-when Tigris is enabled. Quota usage includes local files and uploads recorded
-in SQLite; objects added or removed directly in Tigris are not reconciled.
+when Tigris is enabled. At startup the bot migrates existing `.cache` files in
+the background, one at a time, to the same `<guildId>/<trackId>.cache` keys.
+Shared files stay under `global/`. A file is removed from disk only after its
+S3 copy has been read back and verified by SHA-256. Failed or conflicting
+copies remain on disk and are checked again at the next startup. Check the
+`S3 cache migration` log and remaining volume usage before downsizing; the
+volume still holds SQLite and other application data.
+
+Quota usage includes local files and uploads recorded in SQLite; objects added
+or removed directly in Tigris are not reconciled.
 
 ## 🎵 Usage
 Sashimi uses Discord slash commands. You can type `/` in any text channel, and then click the Sashimi icon to see all the commands with descriptions.

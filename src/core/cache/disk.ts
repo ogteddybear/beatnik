@@ -1,6 +1,6 @@
 import type { Provider, ProviderPlaylist, ProviderTrack } from "@/providers";
 import { log } from "@/shared";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
@@ -77,7 +77,7 @@ export async function migrateCacheNames() {
   return moved;
 }
 
-export async function countCacheFiles() {
+async function listLocalCacheFiles() {
   await ensureLibraryDirectory();
   const files: { guildId: string; id: string; bytes: number }[] = [];
   for (const entry of await readdir(libDir, { withFileTypes: true })) {
@@ -90,8 +90,71 @@ export async function countCacheFiles() {
       }
     }
   }
+  return files;
+}
+
+export async function countCacheFiles() {
+  const files = await listLocalCacheFiles();
   replaceLocalCacheInventory(files);
   return files.length;
+}
+
+async function cacheDigest(stream: Readable): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of stream) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+export async function migrateLocalCacheToS3(signal?: AbortSignal) {
+  if (!isS3Configured()) return;
+  const files = await listLocalCacheFiles();
+  let moved = 0;
+  let retained = 0;
+  for (const { guildId, id } of files) {
+    if (signal?.aborted) break;
+    const write = queueGuildWrite(guildId);
+    try {
+      await write.previous;
+      if (signal?.aborted) break;
+      const target = getItemPath(guildId, id);
+      const info = await lstat(target.path, { throwIfNoEntry: false });
+      if (!info?.isFile()) continue;
+      const deadline = AbortSignal.timeout(120_000);
+      const transferSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+      if (!(await objectExists(target.key, transferSignal))) {
+        await uploadFile(
+          target.key, target.path, info.size, "application/octet-stream", transferSignal, true,
+        );
+      }
+      const localDigest = await cacheDigest(createReadStream(target.path, { signal: transferSignal }));
+      const remote = await getObjectStream(target.key, transferSignal);
+      if (!remote || (await cacheDigest(remote)) !== localDigest) {
+        throw new Error("S3 copy does not match the local cache file");
+      }
+      transferSignal.throwIfAborted();
+      recordCacheObject(guildId, id, info.size);
+      await rm(target.path);
+      forgetLocalCacheFile(guildId, id);
+      moved++;
+    } catch (error) {
+      retained++;
+      if (!signal?.aborted) {
+        log({
+          component: "CORE",
+          name: "CACHE",
+          level: "WARN",
+          message: `Cache migration retained ${guildId}/${id}.cache: ${error instanceof Error ? error.name : "unknown error"}.`,
+        });
+      }
+    } finally {
+      write.finish();
+    }
+  }
+  log({
+    component: "CORE",
+    name: "CACHE",
+    message: `S3 cache migration: ${moved} moved, ${retained} failed out of ${files.length} local files.`,
+  });
 }
 
 // Serialize cache mutations within each guild to keep quota checks and updates together.
