@@ -3,13 +3,22 @@ import {
   awaitDownload,
   checkDownloadSignal,
 } from "@/core/cache/download-timeout";
-import SoundCloud, { type Track } from "@zibot/scdl";
+import SoundCloud, { type Track, type User } from "@zibot/scdl";
 import { Readable } from "node:stream";
 
 import type { Provider, ProviderPlaylist, ProviderTrack, ResolvedQuery } from "../provider";
 import { SoundCloudStreamUnavailableError } from "./errors";
 
 const PROVIDER_ID = "soundcloud";
+
+function isProfileTracksPath(segments: string[]) {
+  return segments.length === 1 || (segments.length === 2 && segments[1] === "tracks");
+}
+
+interface ProfileTracksPage {
+  collection: Track[];
+  next_href?: string | null;
+}
 
 export class SoundCloudProvider implements Provider {
   readonly id = PROVIDER_ID;
@@ -34,6 +43,10 @@ export class SoundCloudProvider implements Provider {
     }
 
     const pathSegments = url.pathname.split("/").filter(Boolean);
+    if (isProfileTracksPath(pathSegments)) {
+      const tracksUrl = `https://soundcloud.com/${pathSegments[0]}/tracks`;
+      return { type: "playlist", resolvedQuery: Buffer.from(tracksUrl).toString("base64url") };
+    }
     const isPlaylist = pathSegments.length === 3 && pathSegments[1] === "sets";
     const isTrack = pathSegments.length === 2;
     if (!isPlaylist && !isTrack) return null;
@@ -68,6 +81,8 @@ export class SoundCloudProvider implements Provider {
   async getPlaylist(resolvedQuery: string): Promise<ProviderPlaylist | null> {
     try {
       const url = Buffer.from(resolvedQuery, "base64url").toString("utf-8");
+      const pathSegments = new URL(url).pathname.split("/").filter(Boolean);
+      if (isProfileTracksPath(pathSegments)) return await this.getProfileTracks(pathSegments[0]);
       const playlist = await this.sc.getPlaylistDetails(url);
       return {
         providerId: this.id,
@@ -80,6 +95,49 @@ export class SoundCloudProvider implements Provider {
     } catch {
       return null;
     }
+  }
+
+  private async getProfileTracks(handle: string): Promise<ProviderPlaylist | null> {
+    // scdl exposes its URL resolver at runtime but omits it from its declarations.
+    const client = this.sc as SoundCloud & { fetchItem(url: string): Promise<User> };
+    const profile = await client.fetchItem(`https://soundcloud.com/${handle}`);
+    if (profile?.kind !== "user" || !Number.isSafeInteger(profile.id) || !client.clientId) return null;
+
+    const endpoint = new URL(`/users/${profile.id}/tracks`, client.apiBaseUrl);
+    endpoint.searchParams.set("limit", "100");
+    endpoint.searchParams.set("linked_partitioning", "1");
+    const signal = AbortSignal.timeout(45_000);
+    const visited = new Set<string>();
+    const tracks = new Map<number, ProviderTrack>();
+    let next: URL | undefined = endpoint;
+    while (next) {
+      if (next.origin !== endpoint.origin || next.pathname !== endpoint.pathname) return null;
+      next.searchParams.set("client_id", client.clientId);
+      if (visited.has(next.href)) return null;
+      visited.add(next.href);
+      const response = await fetch(next, { signal, redirect: "error" });
+      if (!response.ok) {
+        await response.body?.cancel();
+        return null;
+      }
+      const page = (await response.json()) as ProfileTracksPage;
+      for (const track of page.collection) {
+        if (track.kind === "track" && !tracks.has(track.id)) {
+          tracks.set(track.id, this.mapTrack(track, tracks.size));
+        }
+      }
+      next = page.next_href ? new URL(page.next_href, endpoint) : undefined;
+    }
+
+    const url = `https://soundcloud.com/${handle}/tracks`;
+    return {
+      providerId: this.id,
+      id: Buffer.from(url).toString("base64url"),
+      url,
+      title: `${profile.username} · Tracks`,
+      authorName: profile.username,
+      tracks: [...tracks.values()],
+    };
   }
 
   async getStream(id: string, signal?: AbortSignal): Promise<Readable> {

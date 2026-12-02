@@ -11,6 +11,44 @@ const id =
   "aHR0cHM6Ly9zb3VuZGNsb3VkLmNvbS9pbWthYnVraS9oYXBweS1rdXJ1LWt1cnUtaGFuYnVua28taGFuYWJpLWthYnVraS1yZW1peA";
 const url = "https://soundcloud.com/imkabuki/happy-kuru-kuru-hanbunko-hanabi-kabuki-remix";
 
+test("SoundCloud resolves profile URLs to the same paginated playlist of uploads", async (t) => {
+  t.mock.method(SoundCloud.prototype, "init", async () => {});
+  const runtime = SoundCloud.prototype as SoundCloud & { fetchItem(url: string): Promise<unknown> };
+  t.mock.method(runtime, "fetchItem", async function (this: SoundCloud, input: string) {
+    assert.equal(input, "https://soundcloud.com/artist");
+    this.clientId = "fixture";
+    return { kind: "user", id: 123, username: "Artist" };
+  });
+  const track = {
+    id: 1,
+    kind: "track",
+    title: "First track",
+    permalink_url: "https://soundcloud.com/artist/first",
+    artwork_url: "https://i1.sndcdn.com/art.jpg",
+    user: { username: "Artist" },
+    duration: 15_000,
+  };
+  const request = t.mock.method(globalThis, "fetch", async (input: URL) => {
+    assert.equal(input.pathname, "/users/123/tracks");
+    assert.equal(input.searchParams.get("client_id"), "fixture");
+    return Response.json(
+      input.searchParams.has("cursor")
+        ? { collection: [track, { ...track, id: 2, title: "Second track" }] }
+        : { collection: [track], next_href: "/users/123/tracks?cursor=next" },
+    );
+  });
+  const provider = new SoundCloudProvider();
+  const resolved = await provider.resolve("https://soundcloud.com/artist");
+  assert.equal(resolved?.type, "playlist");
+  assert.deepEqual(resolved, await provider.resolve("https://soundcloud.com/artist/tracks/?utm_source=share"));
+  const playlist = await provider.getPlaylist(resolved.resolvedQuery);
+  assert.equal(playlist?.id, resolved.resolvedQuery);
+  assert.equal(playlist.title, "Artist · Tracks");
+  assert.deepEqual(playlist.tracks.map(({ title }) => title), ["First track", "Second track"]);
+  assert.equal(playlist.tracks[0].thumbnailUrl, track.artwork_url);
+  assert.equal(request.mock.callCount(), 2);
+});
+
 test("SoundCloud turns missing streams and download exceptions into a clean playback error", async (t) => {
   t.mock.method(SoundCloud.prototype, "init", async () => "test-client");
   const download = t.mock.method(
