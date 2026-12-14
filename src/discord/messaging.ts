@@ -1,3 +1,4 @@
+import { getGuildPlayerSettings } from "@/core/db/guild-settings";
 import type { QueuedTrack } from "@/core/queue";
 import type { ChatInputCommandInteraction, InteractionReplyOptions } from "discord.js";
 import { MessageFlags, bold, italic, userMention } from "discord.js";
@@ -5,6 +6,25 @@ import { EmbedBuilder } from "discord.js";
 
 import { proxyImageUrl } from "../utils/image-proxy";
 import { editCommandReply } from "./command-reply";
+import { getVoiceSession } from "./manager";
+
+async function sendControlError(interaction: ChatInputCommandInteraction, content: string) {
+  if (interaction.deferred || interaction.replied || typeof interaction.reply !== "function") {
+    await editCommandReply(interaction, content);
+  } else {
+    await interaction.reply({ content, flags: MessageFlags.Ephemeral });
+  }
+}
+
+function memberHasRole(interaction: ChatInputCommandInteraction, roleId: string): boolean {
+  const cached = interaction.guild?.members.cache.get(interaction.user.id);
+  if (cached?.roles?.cache) return cached.roles.cache.has(roleId);
+  const member = interaction.member;
+  if (!member || !("roles" in member)) return false;
+  return Array.isArray(member.roles)
+    ? member.roles.includes(roleId)
+    : member.roles.cache.has(roleId);
+}
 
 export async function requireVoiceChannel(interaction: ChatInputCommandInteraction) {
   const requestingUserId = interaction.user.id;
@@ -12,10 +32,45 @@ export async function requireVoiceChannel(interaction: ChatInputCommandInteracti
   if (!requestingMember) throw new Error("No guild member found for this user.");
   const voiceChannel = requestingMember.voice.channel;
   if (!voiceChannel) {
-    await editCommandReply(interaction, "Please join a voice channel first!");
+    await sendControlError(interaction, "Please join a voice channel first!");
     return null;
   }
   return voiceChannel;
+}
+
+export async function requireSameVoiceChannel(
+  interaction: ChatInputCommandInteraction,
+  action: string,
+  expectedChannelId?: string,
+) {
+  const channel = await requireVoiceChannel(interaction);
+  if (!channel) return null;
+  const botChannel =
+    interaction.guild?.members.me?.voice.channelId ??
+    (interaction.guildId ? getVoiceSession(interaction.guildId)?.channelId : undefined);
+  if (
+    (expectedChannelId && channel.id !== expectedChannelId) ||
+    (botChannel && botChannel !== channel.id)
+  ) {
+    await sendControlError(interaction, `Join Sashimi’s voice channel to ${action}.`);
+    return null;
+  }
+  return channel;
+}
+
+export async function requireDjOrSameVoiceChannel(
+  interaction: ChatInputCommandInteraction,
+  action: string,
+  expectedChannelId?: string,
+): Promise<boolean> {
+  if (!interaction.guildId) return false;
+  const { dj_role_id: djRoleId } = getGuildPlayerSettings(interaction.guildId);
+  if (djRoleId) {
+    if (memberHasRole(interaction, djRoleId)) return true;
+    await sendControlError(interaction, `The configured DJ role is required to ${action}.`);
+    return false;
+  }
+  return Boolean(await requireSameVoiceChannel(interaction, action, expectedChannelId));
 }
 
 function getDurationString(seconds: number | null) {

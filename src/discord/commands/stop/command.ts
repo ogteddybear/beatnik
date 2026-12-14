@@ -1,5 +1,5 @@
 import { getSession } from "@/core/manager";
-import { noQueueReply } from "@/discord/messaging";
+import { noQueueReply, requireSameVoiceChannel } from "@/discord/messaging";
 
 import type { CommandExecuter } from "..";
 
@@ -12,6 +12,7 @@ export const execute: CommandExecuter = async (interaction) => {
     await interaction.reply(noQueueReply);
     return;
   }
+  if (!(await requireSameVoiceChannel(interaction, "stop playback"))) return;
 
   await session.player.stop(interaction.user.id, interaction.user.username, "user", {
     source: "command",

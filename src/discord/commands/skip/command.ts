@@ -1,6 +1,6 @@
 import { getSession } from "@/core/manager";
 import { recordCommandError } from "@/discord/command-reply";
-import { noQueueReply } from "@/discord/messaging";
+import { noQueueReply, requireSameVoiceChannel } from "@/discord/messaging";
 import { MessageFlags } from "discord.js";
 
 import type { CommandExecuter } from "..";
@@ -14,6 +14,7 @@ export const execute: CommandExecuter = async (interaction) => {
     await interaction.reply(noQueueReply);
     return;
   }
+  if (!(await requireSameVoiceChannel(interaction, "skip tracks"))) return;
   const { queue, player } = session;
   const currentSongTitle = queue?.nowPlaying?.title ?? "unknown";
   const origin = { source: "command", command: interaction.commandName } as const;

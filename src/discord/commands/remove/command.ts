@@ -1,7 +1,7 @@
 import { logEvent } from "@/core/db/guild-events";
 import { libraryTrackMetadata } from "@/core/event-metadata";
 import type { CommandExecuter } from "@/discord/commands";
-import { requireVoiceChannel } from "@/discord/messaging";
+import { requireDjOrSameVoiceChannel } from "@/discord/messaging";
 import { getPlayerControlSession } from "@/discord/player-buttons";
 import { type ChatInputCommandInteraction, MessageFlags, inlineCode } from "discord.js";
 
@@ -16,17 +16,11 @@ export async function removeQueueWithInteraction(
   }
   const guildId = interaction.guildId;
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const channel = await requireVoiceChannel(interaction);
-  if (!channel) return;
   const session = lookup(interaction.guildId);
   const voice = session?.voice;
+  if (!(await requireDjOrSameVoiceChannel(interaction, "remove tracks", voice?.channelId))) return;
   if (!session || !voice) {
     await interaction.editReply("There is no active queue.");
-    return;
-  }
-  const botChannel = interaction.guild?.members.me?.voice.channelId;
-  if (channel.id !== voice.channelId || (botChannel && channel.id !== botChannel)) {
-    await interaction.editReply("Join Sashimi’s voice channel to remove tracks.");
     return;
   }
   const accepted = await voice.runControl(async () => {

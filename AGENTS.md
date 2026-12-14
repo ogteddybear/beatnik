@@ -95,11 +95,11 @@ src/
   | `/load` (`custom`, `playlist`, `track`, `all`) | Yes | Any VC | `custom` / `personal:*` scoped to caller |
   | `/add` | Yes | None | None |
   | `/update` (`playlist`, `all`) | Yes | None | Owning guild only |
-  | `/library-remove` (`queue`) | Yes | Same VC as bot | None |
+  | `/library-remove` (`queue`) | Yes | Same VC if no `dj_role_id` | `dj_role_id` when set, else same VC |
   | `/library-remove` (`playlist`, `saved-track`) | Yes | None | Owning guild for `playlist`; none for `saved-track` |
   | `/live` | Yes | Any VC (same VC if already active) | None |
-  | `/skip`, `/stop`, `/shuffle` | Yes | None | None |
-  | `/clear`, `/remove`, `/volume` | Yes | Same VC as bot | None |
+  | `/skip`, `/stop`, `/shuffle` | Yes | Same VC as bot | None |
+  | `/clear`, `/remove`, `/volume` | Yes | Same VC if no `dj_role_id` | `dj_role_id` when set, else same VC |
   | `/queue`, `/history`, `/storage`, `/lyrics` | Yes (except `/lyrics` checks active session) | None | None |
   | `/spotify` (`link`, `unlink`, `playlists`) | No (works in DMs) | None | Caller's linked Spotify tokens |
   | `/spotify` (`load`) | Yes | Any VC | Caller's linked Spotify tokens |
@@ -109,6 +109,7 @@ src/
   | `/diagnostics` | No | None | `OWNER_ID` (`config.discord.ownerId`) |
   | `/coach` | Yes | Any VC | `COACH_USER_ID` |
   | Now Playing buttons (`pause`/`skip`/`loop`/`stop`) | Yes | Same VC as bot | Active panel message check |
+  - **Commands changed from prior open/VC-only behavior**: `/skip`, `/stop`, and `/shuffle` now require being in the same voice channel as the bot (previously no VC check); `/clear`, `/remove`, `/library-remove queue`, and `/volume` now require `dj_role_id` when configured on the guild, falling back to same-VC presence when unset (previously same-VC only, ignoring `dj_role_id`). `/autoplay` (`OWNER_ID`, `ManageGuild`, or `dj_role_id`) and DM-capable `/spotify` & `/tidal` were left unchanged.
 - **Web Dashboard Permissions (`src/web/server.ts`)**:
   - Authenticated via Discord OAuth (`identify`, `guilds` scopes) stored in `LIBRARY_PATH/sessions.db` (`SqliteSessionStore` backed by `better-sqlite3`).
   - Guild access requires `MANAGE_GUILD` or `ADMINISTRATOR` permission on a guild where the bot is present; `ADMIN_USER_ID` (`config.discord.ownerId`) sees all guilds and `/admin` routes.
@@ -151,11 +152,10 @@ src/
 - **Owner ID**: Configured via required `OWNER_ID` env var (`config.discord.ownerId`, enforced by `pnpm run check:owner-id`).
 - **`jsdom` global mutation (`src/providers/youtube/minter.ts`)**: `getWebPoMinter()` mutates `globalThis.window`, `document`, `location`, `origin`, and `navigator` and runs `new Function(...)` for BotGuard/YouTube player JS (`src/providers/youtube/client.ts` also uses `new Function` in `Platform.shim.eval`).
 - **Unused/partially wired config**: `config.youtube.player_id` (`PLAYER_ID`) is accepted in `createInnertubeClient(_config)` but ignored. `README.md` still shows a `node-v22.x` badge while `package.json` requires `>=24.17.0`.
-- **Inconsistent DJ/command permissions**: `dj_role_id` is configured in guild settings and enforced in `/autoplay`, whereas queue-mutating commands (`skip`, `stop`, `clear`, `remove`) allow any guild member.
+- **DJ / command permissions**: `dj_role_id` is enforced by `/autoplay` (with `OWNER_ID`/`ManageGuild`) and by `/clear`, `/remove`, `/library-remove queue`, and `/volume` when set (falling back to same VC when unset); `/skip`, `/stop`, and `/shuffle` require the same VC as the bot.
 - **Known test flake**: `src/discord/commands/library/add/command.test.ts` (`/add returns a clean timeout when scdl.downloadTrack never resolves`) races a `1000ms` timeout (`Promise.race`) while processing 11 sequential tracks and can occasionally fail (`'hung' !== 'returned'`) under heavy parallel test-runner load.
 - **Uncommitted working tree state**: At recon time, the workspace has uncommitted edits around guild playlist ownership (`README.md`, `src/core/db/playlist.ts`, `src/web/playlist-editor.ts`, `src/web/server.ts`, etc.).
 
 ## Open Questions
 
-1. Permissions policy: keep open server control as-is (documented above), or enforce `dj_role_id` when set with a voice-channel-presence fallback?
-2. `PLAYER_ID` / YouTube SABR fallback: `fly logs --no-tail` only exposes a short recent ring buffer (no 30-day history); confirm whether to proceed with deleting the SABR fallback (`stream.ts`, `minter.ts`, `googlevideo`, `bgutils-js`, `jsdom`, `PLAYER_ID`) while keeping `youtubei.js` for metadata/search.
+1. `PLAYER_ID` / YouTube SABR fallback: `fly logs --no-tail` only exposes a short recent ring buffer (no 30-day history); confirm whether to proceed with deleting the SABR fallback (`stream.ts`, `minter.ts`, `googlevideo`, `bgutils-js`, `jsdom`, `PLAYER_ID`) while keeping `youtubei.js` for metadata/search.
