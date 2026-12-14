@@ -406,9 +406,9 @@ partial audio cache. Concurrent cache writes are serialized per guild.
 Quota rejections log `library/quota_exceeded`; uncached playback continues through
 the normal provider streaming path. The owner settings API requires JSON and
 `X-Sashimi-Request: quota` for cross-site request protection.
-Dashboard sessions are stored in `LIBRARY_PATH/sessions.db` (on Fly's `/data` volume),
-so sessions persist across deploys. `connect-sqlite3` requires the separate `sqlite3`
-runtime driver; it does not use Sashimi's `better-sqlite3` database connection.
+Dashboard sessions are stored in `LIBRARY_PATH/sessions.db` (on Fly's `/data` volume)
+via Sashimi's `better-sqlite3` session store (`src/web/session-store.ts`),
+so sessions persist across deploys without a separate SQLite driver.
 
 ### Tigris (S3) cache backend
 

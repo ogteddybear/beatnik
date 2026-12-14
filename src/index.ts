@@ -12,7 +12,7 @@ import { startDiscord } from "./discord/client";
 import { destroyAllVoiceSessions } from "./discord/manager";
 import { restoreSessions } from "./discord/restore-sessions";
 import { installProcessErrorHandlers } from "./process-errors";
-import { createWebServer } from "./web/server";
+import { closeWebSessionStore, createWebServer } from "./web/server";
 
 const pkg = fs.readFileSync(path.join(".", "package.json"), "utf-8");
 export const SASHIMI_VERSION = JSON.parse(pkg).version;
@@ -34,6 +34,7 @@ const port = Number(process.env.PORT ?? 8080);
 const server = app.listen(port, "0.0.0.0", () => {
   console.log(`Web dashboard listening on port ${port}`);
 });
+server.once("close", () => closeWebSessionStore(app));
 startEventArchiver();
 installProcessErrorHandlers();
 const cacheMigration = new AbortController();

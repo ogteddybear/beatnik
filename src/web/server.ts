@@ -19,7 +19,6 @@ import { userPlaylists } from "@/core/db/user-playlists";
 import { getGuildPlayerState, getSession } from "@/core/manager";
 import { getPlayerControlSession } from "@/discord/player-buttons";
 import type { ProviderTrack } from "@/providers";
-import SQLiteStore from "connect-sqlite3";
 import { DiscordScope, Strategy as DiscordStrategy } from "discord-strategy";
 import type { Client } from "discord.js";
 import express from "express";
@@ -47,6 +46,7 @@ import {
 import { getInfrastructureMetrics } from "./metrics";
 import { mountOnboarding } from "./onboarding";
 import { mountGuildPlaylistEditor, mountPlaylistEditor } from "./playlist-editor";
+import { SqliteSessionStore } from "./session-store";
 import { mountSpotifyAuth } from "./spotify-auth";
 import { mountTidalAuth } from "./tidal-auth";
 
@@ -250,6 +250,12 @@ function safeEventDetails(metadata: string | null): string {
   }
 }
 
+const sessionStores = new WeakMap<express.Express, SqliteSessionStore>();
+
+export function closeWebSessionStore(app: express.Express): void {
+  sessionStores.get(app)?.close();
+}
+
 export function createWebServer(
   client: Client,
   controlSession = getPlayerControlSession,
@@ -262,7 +268,9 @@ export function createWebServer(
   const inviteCallback = new URL("/invite/callback", callbackURL).toString();
   const production = process.env.NODE_ENV === "production";
   const auth = new passport.Passport();
-  const SQLiteStoreFactory = SQLiteStore(session);
+  const sessionStore = new SqliteSessionStore({
+    dbPath: path.join(config.libraryPath, "sessions.db"),
+  });
   const verifyInvite = createInviteVerifier(client, config.discord.token);
 
   auth.use(
@@ -318,10 +326,7 @@ export function createWebServer(
   );
   app.use(
     session({
-      store: new SQLiteStoreFactory({
-        db: "sessions.db",
-        dir: config.libraryPath,
-      }) as session.Store,
+      store: sessionStore,
       secret,
       resave: false,
       saveUninitialized: false,
@@ -1033,6 +1038,8 @@ export function createWebServer(
       });
     });
   });
+
+  sessionStores.set(app, sessionStore);
 
   return app;
 }

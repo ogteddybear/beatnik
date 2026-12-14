@@ -110,7 +110,7 @@ src/
   | `/coach` | Yes | Any VC | `COACH_USER_ID` |
   | Now Playing buttons (`pause`/`skip`/`loop`/`stop`) | Yes | Same VC as bot | Active panel message check |
 - **Web Dashboard Permissions (`src/web/server.ts`)**:
-  - Authenticated via Discord OAuth (`identify`, `guilds` scopes) stored in `LIBRARY_PATH/sessions.db` (`connect-sqlite3`).
+  - Authenticated via Discord OAuth (`identify`, `guilds` scopes) stored in `LIBRARY_PATH/sessions.db` (`SqliteSessionStore` backed by `better-sqlite3`).
   - Guild access requires `MANAGE_GUILD` or `ADMINISTRATOR` permission on a guild where the bot is present; `ADMIN_USER_ID` (`config.discord.ownerId`) sees all guilds and `/admin` routes.
 
 ## 5. State Management
@@ -134,7 +134,7 @@ src/
   - **YouTube health check / canary**: None. Startup (`initProviders`) only calls `createInnertubeClient()` (retrying every 60s on failure); neither `yt-dlp`/`deno` streaming nor SABR fallback is probed at boot, on a schedule, or by `/diagnostics` (`src/core/diagnostics.ts`), and `fly.toml` defines no health check. Stream breakage only surfaces on an actual `YoutubeProvider.getStream()` call.
   - `youtubei.js` (`^18.3.0`) + `googlevideo` (`^4.1.1`) + `bgutils-js` (`^4.0.3`) + `jsdom` (`^26.1.0`) — SABR WebPO minting fallback for YouTube streaming and primary YouTube metadata/search.
   - `icecast-metadata-js` (`1.2.10`, exact version, unbundled via `tsdown.config.ts` `neverBundle` to preserve LGPL replaceability).
-  - `better-sqlite3` (`^12.11.1`) + `sqlite3` (`^6.0.1` via `connect-sqlite3`) + `bufferutil` + `zlib-sync`.
+  - `better-sqlite3` (`^12.11.1`) + `bufferutil` + `zlib-sync`.
 
 ## 7. Testing & Local Development
 
@@ -149,14 +149,13 @@ src/
 ## 8. Known Rough Edges & Caveats
 
 - **Owner ID**: Configured via required `OWNER_ID` env var (`config.discord.ownerId`, enforced by `pnpm run check:owner-id`).
-- **Two SQLite drivers**: App DB uses `better-sqlite3`, while Express sessions (`connect-sqlite3`) pull in `sqlite3` as a second native SQLite dependency.
 - **`jsdom` global mutation (`src/providers/youtube/minter.ts`)**: `getWebPoMinter()` mutates `globalThis.window`, `document`, `location`, `origin`, and `navigator` and runs `new Function(...)` for BotGuard/YouTube player JS (`src/providers/youtube/client.ts` also uses `new Function` in `Platform.shim.eval`).
 - **Unused/partially wired config**: `config.youtube.player_id` (`PLAYER_ID`) is accepted in `createInnertubeClient(_config)` but ignored. `README.md` still shows a `node-v22.x` badge while `package.json` requires `>=24.17.0`.
 - **Inconsistent DJ/command permissions**: `dj_role_id` is configured in guild settings and enforced in `/autoplay`, whereas queue-mutating commands (`skip`, `stop`, `clear`, `remove`) allow any guild member.
+- **Known test flake**: `src/discord/commands/library/add/command.test.ts` (`/add returns a clean timeout when scdl.downloadTrack never resolves`) races a `1000ms` timeout (`Promise.race`) while processing 11 sequential tracks and can occasionally fail (`'hung' !== 'returned'`) under heavy parallel test-runner load.
 - **Uncommitted working tree state**: At recon time, the workspace has uncommitted edits around guild playlist ownership (`README.md`, `src/core/db/playlist.ts`, `src/web/playlist-editor.ts`, `src/web/server.ts`, etc.).
 
 ## Open Questions
 
 1. Permissions policy: keep open server control as-is (documented above), or enforce `dj_role_id` when set with a voice-channel-presence fallback?
 2. `PLAYER_ID` / YouTube SABR fallback: `fly logs --no-tail` only exposes a short recent ring buffer (no 30-day history); confirm whether to proceed with deleting the SABR fallback (`stream.ts`, `minter.ts`, `googlevideo`, `bgutils-js`, `jsdom`, `PLAYER_ID`) while keeping `youtubei.js` for metadata/search.
-3. Ready to execute when confirmed: swap `connect-sqlite3` → `better-sqlite3` session store.

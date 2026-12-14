@@ -23,6 +23,7 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
   process.env.DATABASE_URL = path.join(libraryPath, "library.db");
 
   const {
+    closeWebSessionStore,
     createWebServer,
     canManageGuild,
     authorizedGuilds,
@@ -137,7 +138,7 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
     }
   >();
   let resolvedTrackCalls = 0;
-  const server = createWebServer(
+  const app = createWebServer(
     client,
     (id) => remoteSessions.get(id),
     async () => {
@@ -154,7 +155,9 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
         playlistIdx: null,
       };
     },
-  ).listen(0, "127.0.0.1");
+  );
+  const server = app.listen(0, "127.0.0.1");
+  server.once("close", () => closeWebSessionStore(app));
   try {
     await new Promise<void>((resolve) => server.once("listening", resolve));
     const address = server.address();

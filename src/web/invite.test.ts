@@ -16,11 +16,13 @@ test("invite callback separates authorization from asynchronous bot membership",
   process.env.DISCORD_CLIENT_SECRET = "test-secret";
   process.env.DISCORD_REDIRECT_URI = "http://localhost:8080/auth/callback";
   process.env.SESSION_SECRET = "test-session-secret-long-enough";
-  const { createWebServer } = await import("./server");
+  const { closeWebSessionStore, createWebServer } = await import("./server");
   const guildId = "123456789012345679";
   const cache = new Map<string, { id: string; name: string }>();
   const client = { guilds: { cache }, users: { cache: new Map() } } as unknown as Client;
-  const server = createWebServer(client).listen(0, "127.0.0.1");
+  const app = createWebServer(client);
+  const server = app.listen(0, "127.0.0.1");
+  server.once("close", () => closeWebSessionStore(app));
   const originalFetch = globalThis.fetch;
   let exchange = () =>
     Promise.resolve(Response.json({ scope: "identify", access_token: "test-access" }));
