@@ -2,6 +2,8 @@
   const base = `/api/dashboard/guilds/${encodeURIComponent(document.body.dataset.guildId)}`;
   const list = document.getElementById("full-queue");
   const status = document.getElementById("queue-status");
+  const playerRoot = document.getElementById("guild-now-playing");
+  const playerStatus = document.getElementById("guild-player-status");
   let snapshot = null;
   let busy = false;
   let dragging = false;
@@ -35,7 +37,76 @@
     element.addEventListener("click", action);
     return element;
   }
+  function renderPlayer(player) {
+    if (!playerRoot) return;
+    if (!player) {
+      if (playerStatus) playerStatus.textContent = "Idle";
+      const empty = document.createElement("p");
+      empty.className = "text-secondary mb-0";
+      empty.textContent = "Nothing is playing right now.";
+      playerRoot.replaceChildren(empty);
+      return;
+    }
+    if (playerStatus) {
+      playerStatus.textContent = player.isLive
+        ? `🔴 LIVE · ${player.status === "loading" ? "Connecting…" : player.status}`
+        : `${player.status} · Loop: ${player.loopMode}`;
+    }
+    const header = document.createElement("div");
+    header.className = "d-flex align-items-center gap-3";
+    if (/^(?:https?:\/\/|\/api\/image-proxy\/)/i.test(player.track.thumbnail || "")) {
+      const thumb = document.createElement("img");
+      thumb.alt = "";
+      thumb.width = 56;
+      thumb.height = 56;
+      thumb.className = "rounded object-fit-cover";
+      thumb.src = player.track.thumbnail;
+      thumb.addEventListener("error", () => {
+        thumb.hidden = true;
+      });
+      header.append(thumb);
+    }
+    const identity = document.createElement("div");
+    const title = document.createElement("h3");
+    title.className = "h5 mb-1";
+    title.textContent = player.track.title;
+    const artist = document.createElement("p");
+    artist.className = "text-secondary mb-0";
+    artist.textContent = player.track.artist;
+    identity.append(title, artist);
+    if (player.isLive && player.liveMetadata?.streamTitle) {
+      const liveTitle = document.createElement("p");
+      liveTitle.className = "small mt-2 mb-0";
+      liveTitle.textContent = `🎵 ${player.liveMetadata.streamTitle}`;
+      identity.append(liveTitle);
+    }
+    header.append(identity);
+    playerRoot.replaceChildren(header);
+    if (!player.isLive) {
+      const time = (seconds) => {
+        const value = Math.max(0, Math.floor(seconds));
+        return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
+      };
+      const pos = document.createElement("p");
+      pos.className = "small text-secondary mt-2 mb-1";
+      pos.textContent = `${time(player.progressSeconds)} / ${player.track.durationSeconds ? time(player.track.durationSeconds) : "Live"}`;
+      const progress = document.createElement("div");
+      progress.className = "progress";
+      progress.setAttribute("role", "progressbar");
+      progress.setAttribute("aria-label", "Playback progress");
+      progress.setAttribute("aria-valuemin", "0");
+      progress.setAttribute("aria-valuemax", "100");
+      const pct = Math.max(0, Math.min(100, player.progressPercent));
+      progress.setAttribute("aria-valuenow", String(pct));
+      const bar = document.createElement("div");
+      bar.className = "progress-bar bg-primary";
+      bar.style.width = `${pct}%`;
+      progress.append(bar);
+      playerRoot.append(pos, progress);
+    }
+  }
   function render() {
+    renderPlayer(snapshot.player ?? null);
     list.replaceChildren();
     for (const track of snapshot.tracks) {
       const row = document.createElement("li");

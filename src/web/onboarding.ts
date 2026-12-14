@@ -14,9 +14,14 @@ import express from "express";
 export function mountOnboarding(
   app: express.Express,
   client: Client,
-  authorize: (req: express.Request) => Promise<{ id: string; username: string } | null>,
+  authorize: (
+    req: express.Request,
+  ) => Promise<{ id: string; username: string; avatarUrl?: string } | null>,
 ) {
-  const actors = new WeakMap<express.Request, { id: string; username: string }>();
+  const actors = new WeakMap<
+    express.Request,
+    { id: string; username: string; avatarUrl?: string }
+  >();
   const auth: express.RequestHandler = async (req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     if (!req.isAuthenticated())
@@ -42,7 +47,7 @@ export function mountOnboarding(
       ]);
       return res.render("onboard", {
         username: actor.username,
-        avatarUrl: "",
+        avatarUrl: actor.avatarUrl ?? "",
         isAdmin: actor.id === config.discord.ownerId,
         guildId: guild.id,
         guildName: guild.name,

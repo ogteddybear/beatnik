@@ -185,6 +185,63 @@ test("live player widget renders safe titles, progress, upcoming tracks, pauses 
     await flush();
     assert.match(root.textContent ?? "", /Nothing is playing/);
     assert.equal(root.querySelector("img"), null);
+
+    // Multi-guild rendering: each card shows its own guild name, link, and icon (or fallback),
+    // and uses btn-outline-secondary rather than btn-outline-light.
+    guild.player = { ...player, isLive: false };
+    const secondGuild = {
+      id: "guild-2",
+      name: "Jazz lounge",
+      iconUrl: "https://cdn.discordapp.com/icons/guild-2/abc.png",
+      player: {
+        ...player,
+        isLive: false,
+        track: { ...player.track, title: "Blue Note", thumbnail: "" },
+      },
+    };
+    window.fetch = async () => Response.json({ guilds: [guild, secondGuild] });
+    tick();
+    await flush();
+    const firstCard = root.querySelector('[data-player-guild-id="guild"]');
+    const secondCard = root.querySelector('[data-player-guild-id="guild-2"]');
+    assert(firstCard && secondCard);
+    assert.equal(
+      firstCard.querySelector("[data-player-guild-name]")?.textContent,
+      "Music club",
+    );
+    assert.equal(
+      firstCard.querySelector<HTMLAnchorElement>("[data-player-guild-name]")?.getAttribute("href"),
+      "/dashboard/guilds/guild",
+    );
+    assert.equal(
+      firstCard.querySelector("[data-player-guild-placeholder]")?.textContent,
+      "M",
+    );
+    assert.equal(
+      secondCard.querySelector("[data-player-guild-name]")?.textContent,
+      "Jazz lounge",
+    );
+    const secondIcon = secondCard.querySelector<HTMLImageElement>("[data-player-guild-icon]");
+    assert(secondIcon);
+    assert.equal(
+      new URL(secondIcon.src).pathname,
+      `/api/image-proxy/${Buffer.from(secondGuild.iconUrl).toString("base64url")}`,
+    );
+    assert.equal(root.querySelector(".btn-outline-light"), null);
+    assert(root.querySelector(".btn-outline-secondary"));
+
+    // Subsequent poll reuses the guild bar and <img> element instance, updating status text only.
+    secondGuild.player = { ...secondGuild.player, status: "paused" };
+    tick();
+    await flush();
+    assert.strictEqual(
+      secondCard.querySelector<HTMLImageElement>("[data-player-guild-icon]"),
+      secondIcon,
+    );
+    assert.match(
+      secondCard.querySelector("[data-player-guild-status]")?.textContent ?? "",
+      /^paused · Loop:/,
+    );
   } finally {
     window.close();
   }

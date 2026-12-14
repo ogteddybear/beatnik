@@ -116,15 +116,17 @@ export function mountPlaylistEditor(
   app: express.Express,
   auth: express.RequestHandler,
   owner: (req: express.Request) => string | null,
+  viewer?: (req: express.Request) => { username: string; avatarUrl: string } | null,
 ) {
   app.get("/playlists/:id", auth, (req, res) => {
     const userId = owner(req);
     const playlist = userId ? userPlaylists.get(userId, Number(req.params.id)) : undefined;
     if (!playlist) return res.sendStatus(404);
+    const info = viewer?.(req);
     return res.render("playlist-editor", {
       playlist,
-      username: "Your playlists",
-      avatarUrl: "",
+      username: info?.username ?? "Your playlists",
+      avatarUrl: info?.avatarUrl ?? "",
       isAdmin: userId === config.discord.ownerId,
     });
   });

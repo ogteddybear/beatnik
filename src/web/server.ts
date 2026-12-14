@@ -618,7 +618,15 @@ export function createWebServer(
     if (!isDashboardUser(req.user)) return res.sendStatus(401);
     return res.json({ playlists: userPlaylists.list(req.user.id) });
   });
-  mountPlaylistEditor(app, playlistAuth, (req) => (isDashboardUser(req.user) ? req.user.id : null));
+  mountPlaylistEditor(
+    app,
+    playlistAuth,
+    (req) => (isDashboardUser(req.user) ? req.user.id : null),
+    (req) =>
+      isDashboardUser(req.user)
+        ? { username: req.user.username, avatarUrl: avatarUrlFor(req.user) }
+        : null,
+  );
   mountGuildPlaylistEditor(app, (req, res, next) => {
     playlistAuth(req, res, async () => {
       if (!isDashboardUser(req.user)) return res.sendStatus(401);
@@ -752,7 +760,7 @@ export function createWebServer(
     if (!isDashboardUser(req.user)) return null;
     const guilds = await visibleGuilds(req);
     return guilds?.some((guild) => guild.id === req.params.guildId)
-      ? { id: req.user.id, username: req.user.username }
+      ? { id: req.user.id, username: req.user.username, avatarUrl: avatarUrlFor(req.user) }
       : null;
   });
   mountGuildManagement(
@@ -762,7 +770,7 @@ export function createWebServer(
       if (!isDashboardUser(req.user)) return null;
       const guilds = await visibleGuilds(req);
       return guilds?.some((guild) => guild.id === req.params.guildId)
-        ? { id: req.user.id, username: req.user.username }
+        ? { id: req.user.id, username: req.user.username, avatarUrl: avatarUrlFor(req.user) }
         : null;
     },
     controlSession,

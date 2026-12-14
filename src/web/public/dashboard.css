@@ -599,9 +599,7 @@ pre,
   --bs-btn-disabled-bg: var(--brand-primary);
   --bs-btn-disabled-border-color: var(--brand-primary);
 }
-.btn-outline-secondary,
-/* Compatibility for the untouched live-player renderer and older markup. */
-.btn-outline-light {
+.btn-outline-secondary {
   --bs-btn-color: var(--text-primary);
   --bs-btn-border-color: var(--border-color);
   --bs-btn-hover-color: var(--text-primary);
@@ -886,6 +884,12 @@ a.server-card-title:hover {
 .guild-icon {
   object-fit: cover;
   border-radius: 50%;
+}
+.player-guild-icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  font-size: var(--text-xs);
 }
 .guild-placeholder {
   font-size: var(--text-xl);

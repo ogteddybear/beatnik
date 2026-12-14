@@ -5,15 +5,18 @@ import {
   getGuildPlayerSettings,
   updateGuildPlayerSettings,
 } from "@/core/db/guild-settings";
-import { getSession } from "@/core/manager";
+import { getGuildPlayerState, getSession } from "@/core/manager";
 import type { CorePlayer } from "@/core/player";
 import type { Client } from "discord.js";
 import express from "express";
 import { createHash } from "node:crypto";
 
+import { proxyImageUrl } from "../utils/image-proxy";
+
 interface Actor {
   id: string;
   username: string;
+  avatarUrl?: string;
 }
 const guildIdOf = (req: express.Request) => String(req.params.guildId);
 type Controls = (
@@ -37,7 +40,23 @@ export function guildQueueSnapshot(guildId: string) {
   const revision = createHash("sha256")
     .update(JSON.stringify({ currentIndex, tracks }))
     .digest("hex");
-  return { tracks, currentIndex, revision, loading: session?.player.isLoading ?? false };
+  const rawPlayer = getGuildPlayerState(guildId);
+  const player = rawPlayer
+    ? {
+        ...rawPlayer,
+        track: {
+          ...rawPlayer.track,
+          thumbnail: rawPlayer.track.thumbnail ? proxyImageUrl(rawPlayer.track.thumbnail) : "",
+        },
+      }
+    : null;
+  return {
+    tracks,
+    currentIndex,
+    revision,
+    loading: session?.player.isLoading ?? false,
+    player,
+  };
 }
 
 export function mountGuildManagement(
@@ -184,10 +203,15 @@ export function mountGuildManagement(
     if (!actor) return res.sendStatus(401);
     return res.render("guild-manage", {
       username: actor.username,
-      avatarUrl: "",
+      avatarUrl: actor.avatarUrl ?? "",
       isAdmin: actor.id === config.discord.ownerId,
       guildId: guild.id,
       guildName: guild.name,
+      guildIconUrl: guild.icon
+        ? proxyImageUrl(
+            `https://cdn.discordapp.com/icons/${encodeURIComponent(guild.id)}/${encodeURIComponent(guild.icon)}.png`,
+          )
+        : null,
     });
   });
 }

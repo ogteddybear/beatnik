@@ -11,6 +11,7 @@ test("guild management UI saves settings, renders safe full queues, deletes and 
     isAdmin: false,
     guildId: "guild",
     guildName: "Guild",
+    guildIconUrl: "/api/image-proxy/guild-icon",
   });
   const dom = new JSDOM(html, {
     url: "https://sashimi.example",
@@ -35,6 +36,20 @@ test("guild management UI saves settings, renders safe full queues, deletes and 
   const snapshot = {
     revision: "v1",
     loading: false,
+    player: {
+      status: "playing",
+      track: {
+        id: "one",
+        title: "<script>Song</script>",
+        artist: "<b>Artist</b>",
+        thumbnail: "",
+        durationSeconds: 120,
+      },
+      progressSeconds: 30,
+      progressPercent: 25,
+      loopMode: "off",
+      nextTracks: [],
+    },
     tracks: [
       { position: 1, title: "<script>Song</script>", artist: "<b>Artist</b>", current: true },
       { position: 2, title: "Next", artist: "Artist", current: false },
@@ -55,6 +70,15 @@ test("guild management UI saves settings, renders safe full queues, deletes and 
   try {
     window.eval(await readFile("src/web/public/guild-manage.js", "utf8"));
     await flush();
+    assert.match(
+      window.document.querySelector("#guild-now-playing")?.textContent ?? "",
+      /<script>Song<\/script>/,
+    );
+    assert.equal(window.document.querySelector("#guild-now-playing script"), null);
+    assert.match(
+      window.document.querySelector("#guild-player-status")?.textContent ?? "",
+      /playing · Loop: off/,
+    );
     assert.equal(window.document.querySelectorAll("#full-queue li").length, 2);
     assert.equal(window.document.querySelector("#full-queue script"), null);
     assert.match(

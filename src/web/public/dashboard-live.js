@@ -66,7 +66,7 @@
   function retryButton(parent, retry) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "btn btn-outline-light d-block mt-3";
+    button.className = "btn btn-outline-secondary d-block mt-3";
     button.textContent = "Try again";
     button.addEventListener("click", async () => {
       button.disabled = true;
@@ -164,18 +164,18 @@
       card.append(recent);
       const open = document.createElement("a");
       open.href = heading.href;
-      open.className = "btn btn-outline-light mt-4 align-self-start";
+      open.className = "btn btn-outline-secondary mt-4 align-self-start";
       open.textContent = "View server analytics →";
       card.append(open);
     }
     const manage = document.createElement("a");
     manage.href = `/dashboard/guilds/${encodeURIComponent(guild.id)}`;
-    manage.className = "btn btn-outline-light mt-3 align-self-start";
+    manage.className = "btn btn-outline-secondary mt-3 align-self-start";
     manage.textContent = "Queue & settings →";
     card.append(manage);
     const setup = document.createElement("a");
     setup.href = `/onboard/${encodeURIComponent(guild.id)}`;
-    setup.className = "btn btn-outline-light mt-2 align-self-start";
+    setup.className = "btn btn-outline-secondary mt-2 align-self-start";
     setup.textContent = "Server setup →";
     card.append(setup);
     col.append(card);
@@ -286,6 +286,49 @@
       const card = cards.get(guild.id) || document.createElement("article");
       card.className = "border-top pt-3 mt-3";
       card.dataset.playerGuildId = guild.id;
+      let guildBar = card.querySelector("[data-player-guild]");
+      let statusText = guildBar?.querySelector("[data-player-guild-status]");
+      if (!guildBar || !statusText) {
+        guildBar = document.createElement("div");
+        guildBar.dataset.playerGuild = "";
+        guildBar.className = "d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2";
+        const guildIdentity = document.createElement("div");
+        guildIdentity.className = "d-flex align-items-center gap-2 min-width-0";
+        if (guild.iconUrl) {
+          const icon = document.createElement("img");
+          icon.dataset.playerGuildIcon = "";
+          icon.className = "guild-icon player-guild-icon";
+          icon.alt = "";
+          icon.width = 24;
+          icon.height = 24;
+          icon.src = proxyImageUrl(guild.iconUrl);
+          icon.addEventListener("error", () => {
+            icon.hidden = true;
+          });
+          guildIdentity.append(icon);
+        } else {
+          const iconFallback = document.createElement("span");
+          iconFallback.dataset.playerGuildPlaceholder = "";
+          iconFallback.className = "guild-icon guild-placeholder player-guild-icon";
+          iconFallback.setAttribute("aria-hidden", "true");
+          iconFallback.textContent = guild.name.charAt(0).toUpperCase() || "♫";
+          guildIdentity.append(iconFallback);
+        }
+        const guildLink = document.createElement("a");
+        guildLink.dataset.playerGuildName = "";
+        guildLink.className = "fw-semibold text-decoration-none text-break";
+        guildLink.href = `/dashboard/guilds/${encodeURIComponent(guild.id)}`;
+        guildLink.textContent = guild.name;
+        guildIdentity.append(guildLink);
+        statusText = document.createElement("span");
+        statusText.dataset.playerGuildStatus = "";
+        statusText.className = "small text-secondary";
+        guildBar.replaceChildren(guildIdentity, statusText);
+        card.prepend(guildBar);
+      }
+      statusText.textContent = state.isLive
+        ? `🔴 LIVE · ${state.status === "loading" ? "Connecting…" : state.status}`
+        : `${state.status} · Loop: ${state.loopMode}`;
       const header = card.querySelector("[data-player-header]") || document.createElement("div");
       header.dataset.playerHeader = "";
       header.className = "d-flex align-items-center gap-3";
@@ -312,18 +355,13 @@
         header.querySelector("[data-player-identity]") || document.createElement("div");
       identity.dataset.playerIdentity = "";
       identity.replaceChildren();
-      const name = document.createElement("p");
-      name.className = "small text-secondary mb-1";
-      name.textContent = state.isLive
-        ? `${guild.name} · 🔴 LIVE · ${state.status === "loading" ? "Connecting…" : state.status}`
-        : `${guild.name} · ${state.status} · Loop: ${state.loopMode}`;
       const title = document.createElement("h3");
       title.className = "h5 mb-1";
       title.textContent = state.track.title;
       const artist = document.createElement("p");
       artist.className = "text-secondary mb-0";
       artist.textContent = state.track.artist;
-      identity.append(name, title, artist);
+      identity.append(title, artist);
       if (state.isLive && state.liveMetadata?.streamTitle) {
         const metadata = document.createElement("p");
         metadata.dataset.liveMetadata = "";
@@ -376,7 +414,7 @@
         if (state.isLive && action !== "stop") continue;
         const button = document.createElement("button");
         button.type = "button";
-        button.className = `btn btn-sm ${action === "stop" ? "btn-outline-danger" : "btn-outline-light"}`;
+        button.className = `btn btn-sm ${action === "stop" ? "btn-outline-danger" : "btn-outline-secondary"}`;
         button.dataset.playerAction = action;
         button.setAttribute("aria-label", `${label} playback in ${guild.name}`);
         button.disabled =
@@ -400,7 +438,7 @@
       save.type = "button";
       save.hidden = !!state.isLive;
       save.dataset.saveQueue = "";
-      save.className = "btn btn-sm btn-outline-light mt-2";
+      save.className = "btn btn-sm btn-outline-secondary mt-2";
       save.textContent = pendingSaves.has(guild.id)
         ? "Saving queue…"
         : "Save Current Queue to Playlist";
