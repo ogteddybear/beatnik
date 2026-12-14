@@ -347,6 +347,38 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
       }
       const request = (uri: string, cookie: string) =>
         originalFetch(`${origin}${uri}`, { headers: { Cookie: cookie }, redirect: "manual" });
+      const { playlists } = await import("../core/db/playlist");
+      const fixture = {
+        providerId: "youtube", id: "web-guild-list", url: "https://example.com/list",
+        title: "Managed guild playlist", authorName: "Test", tracks: [],
+      };
+      playlists.create("managed", fixture);
+      playlists.create("member", { ...fixture, title: "Private guild playlist" });
+      const managedPlaylist = playlists.getOwned("managed", fixture.id, fixture.providerId)!;
+      const otherPlaylist = playlists.getOwned("member", fixture.id, fixture.providerId)!;
+      const guildPlaylistPage = "/dashboard/guilds/managed/playlists";
+      const guildPlaylistApi = "/api/dashboard/guilds/managed/playlists";
+      const listHtml = await (await request(guildPlaylistPage, memberCookie)).text();
+      assert.match(listHtml, /Managed guild playlist/);
+      assert.doesNotMatch(listHtml, /Private guild playlist/);
+      assert.equal((await request(`${guildPlaylistPage}/${managedPlaylist.int_id}`, memberCookie)).status, 200);
+      assert.equal((await request(`${guildPlaylistApi}/${managedPlaylist.int_id}`, "")).status, 401);
+      assert.equal((await request(`/api/dashboard/guilds/member/playlists/${otherPlaylist.int_id}`, memberCookie)).status, 403);
+      assert.equal((await request(`${guildPlaylistApi}/${otherPlaylist.int_id}`, memberCookie)).status, 404);
+      const rename = (id: number, authorized: boolean) => originalFetch(`${origin}${guildPlaylistApi}/${id}`, {
+        method: "PUT",
+        headers: {
+          Cookie: memberCookie,
+          "Content-Type": "application/json",
+          ...(authorized ? { "X-Sashimi-Request": "playlists" } : {}),
+        },
+        body: JSON.stringify({ name: "Renamed by server manager" }),
+      });
+      assert.equal((await rename(managedPlaylist.int_id, false)).status, 403);
+      assert.equal((await rename(otherPlaylist.int_id, true)).status, 404);
+      const renamed = await rename(managedPlaylist.int_id, true);
+      assert.equal(renamed.status, 200);
+      assert.equal((await renamed.json()).playlist.name, "Renamed by server manager");
       assert.equal((await originalFetch(`${origin}/api/admin/search?q=play`)).status, 401);
       assert.equal((await request("/api/admin/search?q=play", memberCookie)).status, 403);
       assert.equal((await request("/api/admin/search?q=", ownerCookie)).status, 400);

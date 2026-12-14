@@ -48,14 +48,61 @@ function findPlaylistForLoad(guildId: string, input: string) {
   `).get(guildId, url, input, guildId);
 }
 
-function getPlaylists(guildId: string, limit = -1, offset = 0) {
+function getPlaylists(guildId: string, limit = -1, offset = 0, includeGlobal = true) {
   return db
-    .prepare<[string, number, number], Pick<DatabasePlaylist, "int_id" | "title" | "guild_id" | "url">>(`
-      SELECT title, int_id, guild_id, url FROM Playlist WHERE guild_id IN (?, 'global')
+    .prepare<[string, string, number, number], Pick<DatabasePlaylist, "int_id" | "title" | "guild_id" | "url">>(`
+      SELECT title, int_id, guild_id, url FROM Playlist WHERE guild_id IN (?, ?)
       ORDER BY title COLLATE NOCASE, int_id LIMIT ? OFFSET ?
     `)
-    .all(guildId, limit, offset);
+    .all(guildId, includeGlobal ? "global" : guildId, limit, offset);
 }
+
+function getEditablePlaylist(guildId: string, id: number) {
+  const playlist = getPlaylist(guildId, id);
+  if (playlist?.guild_id !== guildId) return;
+  const tracks = db.prepare<[number], DatabaseTrack>(
+    "SELECT * FROM Track WHERE playlistId = ? ORDER BY playlistIdx, int_id",
+  ).all(id);
+  return {
+    id,
+    name: playlist.title,
+    tracks: tracks.map((track) => ({ ...track, playlistTrackId: track.int_id })),
+  };
+}
+
+type PlaylistEdit =
+  | { name: string }
+  | { removeTrackId: number }
+  | { trackIds: number[] }
+  | { track: ProviderPlaylist["tracks"][number] };
+
+const editPlaylist = db.transaction((guildId: string, id: number, edit: PlaylistEdit) => {
+  const playlist = getEditablePlaylist(guildId, id);
+  if (!playlist) return;
+  if ("name" in edit) {
+    db.prepare("UPDATE Playlist SET title = ? WHERE int_id = ? AND guild_id = ?")
+      .run(edit.name, id, guildId);
+  } else if ("removeTrackId" in edit) {
+    const result = db.prepare("DELETE FROM Track WHERE playlistId = ? AND int_id = ?")
+      .run(id, edit.removeTrackId);
+    if (!result.changes) return;
+  } else if ("trackIds" in edit) {
+    const ids = new Set(edit.trackIds);
+    if (ids.size !== edit.trackIds.length || ids.size !== playlist.tracks.length ||
+        playlist.tracks.some((track) => !ids.has(track.playlistTrackId))) {
+      throw new Error("Playlist changed. Refresh before reordering.");
+    }
+    const update = db.prepare("UPDATE Track SET playlistIdx = ? WHERE playlistId = ? AND int_id = ?");
+    edit.trackIds.forEach((trackId, index) => update.run(index, id, trackId));
+  } else {
+    db.prepare(`
+      INSERT INTO Track (id, url, title, thumbnailUrl, length, channelName, loudness, playlistId, playlistIdx, providerId)
+      VALUES (@id, @url, @title, @thumbnailUrl, @length, @channelName, @loudness, @playlistId,
+        (SELECT coalesce(max(playlistIdx), -1) + 1 FROM Track WHERE playlistId = @playlistId), @providerId)
+    `).run({ ...edit.track, playlistId: id });
+  }
+  return getEditablePlaylist(guildId, id);
+});
 
 function getSavedPlaylistById(guildId: string | undefined, id: string, providerId: string) {
   const playlist = db
@@ -167,4 +214,6 @@ export const playlists = {
   delete: deleteSavedPlaylist,
   all: getPlaylists,
   create: savePlaylist,
+  getEditable: getEditablePlaylist,
+  edit: editPlaylist,
 };

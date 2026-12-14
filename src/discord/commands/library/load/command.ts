@@ -20,7 +20,7 @@ export const autocomplete: AutocompleteHandler = async (interaction) => {
   if (focusedValue.name === "name") {
     await interaction.respond(
       userPlaylists
-        .list(interaction.user.id)
+        .listSummaries(interaction.user.id)
         .filter((playlist) =>
           playlist.name.toLowerCase().includes(String(focusedValue.value).toLowerCase()),
         )
@@ -37,13 +37,23 @@ export const autocomplete: AutocompleteHandler = async (interaction) => {
       ? playlists.findForLoad(interaction.guildId, input)
       : undefined;
     await interaction.respond(
-      savedPlaylists
+      [
+        ...userPlaylists.listSummaries(interaction.user.id)
+          .filter((entry) => entry.name.toLowerCase().includes(query))
+          .slice(0, query ? 25 : 10)
+          .map((entry) => ({ name: `Personal · ${entry.name}`.slice(0, 100), value: `personal:${entry.id}` })),
+        ...savedPlaylists
         .filter((entry) =>
           entry.int_id === match?.int_id || entry.title.toLowerCase().includes(query) ||
           entry.url.toLowerCase().includes(query),
         )
-        .slice(0, 25)
-        .map((entry) => ({ name: entry.title.slice(0, 100), value: String(entry.int_id) })),
+          .map((entry) => ({
+            name: entry.guild_id === "global"
+              ? `Global · ${entry.title}`.slice(0, 100)
+              : entry.title.slice(0, 100),
+            value: String(entry.int_id),
+          })),
+      ].slice(0, 25),
     );
   } else if (focusedValue.name === "track") {
     const allTracks = interaction.guildId ? tracks.all(interaction.guildId) : [];
@@ -65,15 +75,18 @@ export const execute: CommandExecuter = async (interaction) => {
   const subcommand = interaction.options.getSubcommand();
   if (subcommand === "browse") {
     const page = interaction.options.getInteger("page") ?? 1;
-    const size = 10;
+    const size = 5;
     const entries = playlists.all(guildId, size + 1, (page - 1) * size);
+    const personal = userPlaylists.listSummaries(interaction.user.id, size + 1, (page - 1) * size);
     const names = entries.slice(0, size).map((entry) => {
       const label = entry.guild_id === "global" ? " (global)" : "";
-      return `• ${escapeMarkdown(entry.title.slice(0, 100))}${label}`;
+      return `• ${escapeMarkdown(entry.title.slice(0, 65))}${label}`;
     });
-    const next = entries.length > size ? ` · Next: \`/load browse page:${page + 1}\`` : "";
+    const personalNames = personal.slice(0, size).map((entry) => `• ${escapeMarkdown(entry.name.slice(0, 65))}`);
+    const next = entries.length > size || personal.length > size
+      ? ` · Next: \`/load browse page:${page + 1}\`` : "";
     await interaction.reply({
-      content: `**Saved playlists · Page ${page}**${next}\n${names.join("\n") || "No playlists on this page."}`,
+      content: `**Saved playlists · Page ${page}**${next}\n\n**Your personal playlists** (\`/load custom\`)\n${personalNames.join("\n") || "None on this page."}\n\n**Server and global playlists**\n${names.join("\n") || "None on this page."}`,
       flags: MessageFlags.Ephemeral,
       allowedMentions: { parse: [] },
     });
@@ -130,6 +143,16 @@ export const execute: CommandExecuter = async (interaction) => {
 
   if (subcommand === "playlist") {
     const input = String(interaction.options.get("playlist", true).value).trim();
+    const personalId = /^personal:(\d+)$/.exec(input)?.[1];
+    if (personalId) {
+      const playlist = userPlaylists.get(interaction.user.id, Number(personalId));
+      if (!playlist?.tracks.length) {
+        await editCommandReply(interaction, "No non-empty personal playlist found.");
+        return;
+      }
+      await enqueueTracksAndPlay(interaction, playlist.tracks, { shuffle: isShuffle, playNext, onQueued });
+      return;
+    }
     const playlist = playlists.findForLoad(guildId, input);
     log({
       component: "DISCORD",

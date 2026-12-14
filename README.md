@@ -432,9 +432,16 @@ Quota usage includes local files and uploads recorded in SQLite; objects added
 or removed directly in Tigris are not reconciled.
 
 ## 🎵 Usage
-Use `/load browse page:1` to browse saved library playlists in pages of ten.
-The list includes playlists saved in the current server and explicitly global
-playlists. Only the owning server can update or remove a server playlist.
+Use `/load browse page:1` to browse two separate lists: your personal
+playlists and playlists visible to the current server. `/load playlist`
+labels personal and global autocomplete choices; `/load custom` also loads
+your personal playlists. Personal playlists are available to you in any server.
+
+Server managers can open **Manage server playlists** from the dashboard's
+server settings to rename or delete a saved server playlist and add, remove,
+or reorder tracks. The editor changes the saved copy; `/update playlist`
+refreshes the track list from its source. Removing a playlist or entry in
+the dashboard does not delete audio cache files.
 Existing playlists with no unambiguous server in the import history are hidden
 until ownership is assigned; re-add the playlist in the intended server to
 create a scoped copy.

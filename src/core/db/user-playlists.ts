@@ -110,6 +110,11 @@ export const userPlaylists = {
       .get(owner, name);
     return row ? { ...row, tracks: tracks(row.id) } : undefined;
   },
+  listSummaries(owner: string, limit = -1, offset = 0): Playlist[] {
+    return db.prepare<[string, number, number], Playlist>(`
+      SELECT * FROM UserPlaylist WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+    `).all(owner, limit, offset);
+  },
   list(owner: string): CustomPlaylist[] {
     return db
       .prepare<[string], Playlist>(

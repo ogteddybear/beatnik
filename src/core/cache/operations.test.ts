@@ -122,10 +122,13 @@ test("downloads log names and actors only for successful new cache writes", asyn
     assert.equal(playlists.findForLoad("c", "Other List"), undefined);
     assert.equal(playlists.findForLoad("a", String(legacyId))?.int_id, owned.int_id);
     const { autocomplete } = await import("../../discord/commands/library/load/command");
-    const suggestions = async (guildId: string, value: string) => {
+    const { userPlaylists } = await import("../db/user-playlists");
+    const personal = userPlaylists.create("owner", "My Dashboard Playlist", [track("personal")]);
+    const suggestions = async (guildId: string, value: string, userId = "viewer") => {
       let choices: unknown;
       await autocomplete({
         guildId,
+        user: { id: userId },
         options: { getFocused: () => ({ name: "playlist", value }) },
         respond: async (result: unknown) => { choices = result; },
       } as unknown as AutocompleteInteraction);
@@ -135,9 +138,26 @@ test("downloads log names and actors only for successful new cache writes", asyn
       { name: "Other List", value: String(playlists.getOwned("b", playlist.id, playlist.providerId)?.int_id) },
     ]);
     assert.deepEqual(await suggestions("c", "Other List"), []);
+    for (const guildId of ["a", "b"]) {
+      assert.deepEqual(await suggestions(guildId, "My Dashboard Playlist", "owner"), [
+        { name: "Personal · My Dashboard Playlist", value: `personal:${personal}` },
+      ]);
+      assert.deepEqual(await suggestions(guildId, "My Dashboard Playlist"), []);
+    }
+    const editable = playlists.getEditable("a", owned.int_id);
+    assert(editable);
+    const entryIds = editable.tracks.map(({ playlistTrackId }) => playlistTrackId);
+    assert.equal(playlists.edit("b", owned.int_id, { name: "Wrong guild" }), undefined);
+    assert.throws(() => playlists.edit("a", owned.int_id, { trackIds: [entryIds[0]] }));
+    assert.equal(tracks.findLibrary("a", "two", "test")?.thumbnailUrl, "");
+    const reordered = playlists.edit("a", owned.int_id, { trackIds: [...entryIds].reverse() });
+    assert.deepEqual(reordered?.tracks.map(({ id }) => id), ["three", "two"]);
+    const added = playlists.edit("a", owned.int_id, { track: track("four") });
+    assert.deepEqual(added?.tracks.map(({ id }) => id), ["three", "two", "four"]);
+    const removed = playlists.edit("a", owned.int_id, { removeTrackId: entryIds[0] });
+    assert.deepEqual(removed?.tracks.map(({ id }) => id), ["three", "four"]);
     assert.equal(await deletePlaylistFromLibrary("a", legacyId), undefined);
     assert.equal(await updatePlaylistInLibrary("a", legacyId), undefined);
-    assert.equal(tracks.findLibrary("a", "two", "test")?.thumbnailUrl, "");
     assert.equal(tracks.findLibrary("b", "two", "test")?.thumbnailUrl, "https://i.ytimg.com/other-art.jpg");
     playlists.update("b", { ...playlist, tracks: [{ ...track("two"), thumbnailUrl: "Unknown" }] });
     assert.equal(

@@ -1,8 +1,115 @@
+import { resolveCustomPlaylistTrack, supportedTrackUrl } from "@/core/custom-playlists";
 import { isProviderEnabled } from "@/core/db/bot-settings";
+import { logEvent } from "@/core/db/guild-events";
+import { playlists } from "@/core/db/playlist";
 import { userPlaylists } from "@/core/db/user-playlists";
 import { providers } from "@/core/manager";
 import { getValidSpotifyAccessToken } from "@/providers/spotify/tokens";
 import express from "express";
+
+export function mountGuildPlaylistEditor(app: express.Express, auth: express.RequestHandler) {
+  const pagePath = "/dashboard/guilds/:guildId/playlists";
+  const apiPath = "/api/dashboard/guilds/:guildId/playlists/:id";
+  const paginate = 25;
+  app.get(pagePath, auth, (req, res) => {
+    const guildId = req.params.guildId;
+    if (typeof guildId !== "string") return res.sendStatus(404);
+    const page = req.query.page === undefined ? 1 : Number(req.query.page);
+    if (!Number.isSafeInteger(page) || page < 1 || page > 100_000) return res.sendStatus(400);
+    const entries = playlists.all(guildId, paginate + 1, (page - 1) * paginate, false);
+    return res.render("guild-playlists", {
+      guildId,
+      entries: entries.slice(0, paginate),
+      hasNext: entries.length > paginate,
+      page,
+      ...res.locals.playlistViewer,
+    });
+  });
+  app.get(`${pagePath}/:id`, auth, (req, res) => {
+    const guildId = req.params.guildId;
+    if (typeof guildId !== "string") return res.sendStatus(404);
+    const playlist = playlists.getEditable(guildId, Number(req.params.id));
+    if (!playlist) return res.sendStatus(404);
+    return res.render("playlist-editor", { playlist, guildId, ...res.locals.playlistViewer });
+  });
+
+  const mutate = express.Router({ mergeParams: true });
+  mutate.get("/", (req, res) => {
+    const { guildId, id } = req.params as { guildId: string; id: string };
+    const playlist = playlists.getEditable(guildId, Number(id));
+    return playlist ? res.json({ playlist }) : res.sendStatus(404);
+  });
+  mutate.use(express.json({ limit: "100kb" }));
+  mutate.use((req, res, next) => {
+    const { guildId, id } = req.params as { guildId: string; id: string };
+    if (!playlists.getEditable(guildId, Number(id))) return res.sendStatus(404);
+    next();
+  });
+  function audit(res: express.Response, guildId: string, id: number, operation: string) {
+    const viewer = res.locals.playlistViewer;
+    try {
+      logEvent({
+        guildId,
+        userId: viewer.userId,
+        username: viewer.username,
+        eventType: "library",
+        action: "playlist_edit",
+        metadata: { libraryRecordId: id, operation },
+      });
+    } catch {
+      console.error("Unable to record dashboard playlist edit.");
+    }
+  }
+  const save = (
+    req: express.Request,
+    res: express.Response,
+    edit: Parameters<typeof playlists.edit>[2],
+    operation: string,
+  ) => {
+    const { guildId, id } = req.params as { guildId: string; id: string };
+    const playlist = playlists.edit(guildId, Number(id), edit);
+    if (!playlist) return res.sendStatus(404);
+    audit(res, guildId, Number(id), operation);
+    return res.json({ playlist });
+  };
+  mutate.put("/", (req, res) => {
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    if (!name || name.length > 100) return res.sendStatus(400);
+    return save(req, res, { name }, "rename");
+  });
+  mutate.delete("/", (req, res) => {
+    const { guildId, id } = req.params as { guildId: string; id: string };
+    playlists.delete(guildId, Number(id));
+    audit(res, guildId, Number(id), "delete");
+    return res.json({ deleted: true });
+  });
+  mutate.delete("/tracks/:trackId", (req, res) => {
+    return save(req, res, { removeTrackId: Number(req.params.trackId) }, "remove_track");
+  });
+  mutate.post("/reorder", (req, res) => {
+    const ids: unknown = req.body?.trackIds;
+    if (!Array.isArray(ids) || !ids.every((id) => Number.isSafeInteger(id) && id > 0)) {
+      return res.sendStatus(400);
+    }
+    try {
+      return save(req, res, { trackIds: ids }, "reorder");
+    } catch {
+      return res.status(409).json({ error: "Playlist changed. Refresh before reordering." });
+    }
+  });
+  mutate.post("/tracks", async (req, res) => {
+    if (!supportedTrackUrl(req.body?.url)) return res.sendStatus(400);
+    let track;
+    try {
+      track = await resolveCustomPlaylistTrack(req.body.url);
+    } catch {
+      return res.status(422).json({ error: "Could not resolve this track." });
+    }
+    if (!track) return res.status(422).json({ error: "Could not resolve this track." });
+    return save(req, res, { track }, "add_track");
+  });
+  app.use(apiPath, auth, mutate);
+}
 
 export function mountPlaylistEditor(
   app: express.Express,

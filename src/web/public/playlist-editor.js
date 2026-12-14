@@ -1,5 +1,7 @@
 (() => {
-  const base = `/api/playlists/${encodeURIComponent(document.body.dataset.playlistId)}`;
+  const { guildId, playlistId } = document.body.dataset;
+  const serverPlaylists = guildId && `/dashboard/guilds/${encodeURIComponent(guildId)}/playlists`;
+  const base = `${serverPlaylists ? `/api${serverPlaylists}` : "/api/playlists"}/${encodeURIComponent(playlistId)}`;
   const status = document.getElementById("editor-status");
   const list = document.getElementById("editor-tracks");
   let playlist;
@@ -122,7 +124,7 @@
       if (!data.tracks.length) results.textContent = "No tracks found.";
     });
   });
-  document.getElementById("spotify-import").addEventListener("submit", (event) => {
+  document.getElementById("spotify-import")?.addEventListener("submit", (event) => {
     event.preventDefault();
     void action(async () => {
       playlist = (
@@ -130,6 +132,21 @@
           playlist: document.getElementById("spotify-playlist").value.trim(),
         })
       ).playlist;
+    });
+  });
+  document.getElementById("add-track-url")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void action(async () => {
+      const input = document.getElementById("track-url");
+      playlist = (await request(`${base}/tracks`, "POST", { url: input.value.trim() })).playlist;
+      input.value = "";
+    });
+  });
+  document.getElementById("delete-server-playlist")?.addEventListener("click", () => {
+    if (!window.confirm("Delete this server playlist?")) return;
+    void action(async () => {
+      await request(base, "DELETE");
+      window.location.assign(serverPlaylists);
     });
   });
   async function load() {

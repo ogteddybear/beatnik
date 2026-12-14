@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+  <head><%- include('head', { title: guildName + ' · Server playlists', live: false }) %></head>
+  <body>
+    <%- include('navbar', { active: 'dashboard' }) %>
+    <main class="container page-container">
+      <% const base = '/dashboard/guilds/' + encodeURIComponent(guildId) %>
+      <a href="<%= base %>">← Server settings</a>
+      <h1 class="h2 mt-3"><%= guildName %> · Server playlists</h1>
+      <p class="text-body-secondary">Manage the playlists saved by the bot in this server.</p>
+      <ul class="list-group mb-3">
+        <% for (const playlist of entries) { %>
+          <li class="list-group-item"><a href="<%= base %>/playlists/<%= playlist.int_id %>"><%= playlist.title %></a></li>
+        <% } %>
+      </ul>
+      <% if (!entries.length) { %><p>No server playlists on this page.</p><% } %>
+      <nav class="d-flex gap-3 align-items-center" aria-label="Playlist pages">
+        <% if (page > 1) { %><a href="?page=<%= page - 1 %>">Previous</a><% } %>
+        <span>Page <%= page %></span>
+        <% if (hasNext) { %><a href="?page=<%= page + 1 %>">Next</a><% } %>
+      </nav>
+    </main>
+  </body>
+</html>

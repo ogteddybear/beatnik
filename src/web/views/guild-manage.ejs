@@ -11,6 +11,7 @@
     <main class="container page-container">
       <a href="/dashboard">← Your servers</a>
       <h1 class="h2 my-4"><%= guildName %> · Queue & Settings</h1>
+      <a class="btn btn-outline-secondary" href="/dashboard/guilds/<%= encodeURIComponent(guildId) %>/playlists">Manage server playlists</a>
       <section class="panel page-section" aria-labelledby="settings-heading">
         <h2 id="settings-heading" class="h4">Server settings</h2>
         <form id="guild-settings">
