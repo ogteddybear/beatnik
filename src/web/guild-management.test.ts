@@ -164,6 +164,87 @@ test("guild settings and queue APIs authorize, validate, reject stale writes and
     assert.equal((await request(base + "/queue/1", "DELETE")).status, 200);
     assert.equal(session.queue.tracks.length, 2);
     assert.equal(session.queue.nowPlaying?.id, "two");
+    const removedLibEvent = db
+      .prepare<[], { metadata: string }>(
+        "SELECT metadata FROM GuildEvents WHERE guild_id = 'guild' AND event_type = 'library' AND action = 'remove'",
+      )
+      .get();
+    assert.equal(JSON.parse(removedLibEvent?.metadata ?? "{}").target, "queue");
+
+    const afterDelete = (await (await request(base + "/queue")).json()) as {
+      revision: string;
+      tracks: unknown[];
+    };
+    session.player.enqueueTracks(
+      ["four", "five"].map((id) => ({
+        id,
+        providerId: "fake",
+        title: id,
+        url: "https://example.com",
+        channelName: "Artist",
+        thumbnailUrl: "",
+        length: 60,
+        loudness: 0,
+        playlistIdx: null,
+      })),
+      "owner",
+    );
+    const revSnap = (await (await request(base + "/queue")).json()) as {
+      revision: string;
+      tracks: unknown[];
+    };
+    assert.equal(revSnap.tracks.length, 4);
+    assert.notEqual(revSnap.revision, afterDelete.revision);
+
+    // X-Queue-Revision mismatch rejects skip, clear, and shuffle with 409.
+    for (const op of ["/queue/skip", "/queue/clear", "/queue/shuffle"]) {
+      assert.equal(
+        (await request(base + op, "POST", {}, { "X-Queue-Revision": afterDelete.revision })).status,
+        409,
+        `Stale revision must fail for ${op}`,
+      );
+    }
+
+    const origSkip = session.player.skip.bind(session.player);
+    let skips = 0;
+    session.player.skip = async (userId, idx, username, origin) => {
+      assert.equal(userId, "manager");
+      assert.equal(username, "Manager");
+      assert.equal(origin?.source, "web");
+      skips++;
+      if (idx !== undefined) await origSkip(userId, idx, username, origin);
+    };
+    assert.equal(
+      (await request(base + "/queue/skip", "POST", {}, { "X-Queue-Revision": revSnap.revision }))
+        .status,
+      200,
+    );
+    assert.equal(skips, 1);
+
+    const shuffled = await request(
+      base + "/queue/shuffle",
+      "POST",
+      {},
+      { "X-Queue-Revision": revSnap.revision },
+    );
+    assert.equal(shuffled.status, 200);
+    const shuffledBody = (await shuffled.json()) as { revision: string; tracks: unknown[] };
+    assert.equal(shuffledBody.tracks.length, 4);
+
+    assert.equal(
+      (await request(base + "/queue/clear", "POST", {}, { "X-Queue-Revision": "stale" })).status,
+      409,
+    );
+    const cleared = await request(
+      base + "/queue/clear",
+      "POST",
+      {},
+      { "X-Queue-Revision": shuffledBody.revision },
+    );
+    assert.equal(cleared.status, 200);
+    const clearedBody = (await cleared.json()) as { tracks: unknown[] };
+    assert.equal(clearedBody.tracks.length, 2);
+
     const page = await (await request("/dashboard/guilds/guild")).text();
     assert.match(page, /&lt;script&gt;Server&lt;\/script&gt;/);
     assert.match(page, /Sortable.min.js/);

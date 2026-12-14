@@ -7,6 +7,7 @@ import {
 } from "@/core/db/guild-settings";
 import { getGuildPlayerState, getSession } from "@/core/manager";
 import type { CorePlayer } from "@/core/player";
+import { type PlayerControlCommand, runPlayerControl } from "@/core/player-controls";
 import type { Client } from "discord.js";
 import express from "express";
 import { createHash } from "node:crypto";
@@ -143,58 +144,78 @@ export function mountGuildManagement(
   });
   router.get("/queue", (req, res) => res.json(guildQueueSnapshot(guildIdOf(req))));
 
-  const mutateQueue: express.RequestHandler = async (req, res) => {
-    const guildId = String(req.params.guildId);
-    const session = controls(guildId);
-    if (!session) return res.status(409).json({ error: "There is no active voice player." });
-    const actor = actors.get(req);
-    if (!actor) return res.sendStatus(401);
-    let error: string | undefined;
-    let status = 409;
-    try {
-      const accepted = await session.voice.runControl(async () => {
-        if (
-          controls(guildId)?.player !== session.player ||
-          getSession(guildId)?.player !== session.player
-        ) {
-          error = "The player changed. Refresh the queue.";
-          return;
+  const mutateQueue =
+    (
+      resolveCommand: (req: express.Request) => PlayerControlCommand | { error: string },
+    ): express.RequestHandler =>
+    async (req, res) => {
+      const guildId = String(req.params.guildId);
+      const session = controls(guildId);
+      if (!session) return res.status(409).json({ error: "There is no active voice player." });
+      const actor = actors.get(req);
+      if (!actor) return res.sendStatus(401);
+      const resolved = resolveCommand(req);
+      if ("error" in resolved) return res.status(400).json({ error: resolved.error });
+      try {
+        const result = await runPlayerControl(
+          session,
+          { userId: actor.id, username: actor.username },
+          resolved,
+          () => {
+            if (
+              controls(guildId)?.player !== session.player ||
+              getSession(guildId)?.player !== session.player
+            ) {
+              return { status: "stale", message: "The player changed. Refresh the queue." };
+            }
+            const snapshot = guildQueueSnapshot(guildId);
+            const revision: unknown = req.get("X-Queue-Revision") ?? req.body?.revision;
+            if (revision !== undefined && revision !== snapshot.revision) {
+              return { status: "stale", message: "The queue changed. Refresh and try again." };
+            }
+          },
+        );
+        if (result.status !== "ok") {
+          return res.status(result.status === "invalid" ? 400 : 409).json({ error: result.message });
         }
-        const snapshot = guildQueueSnapshot(guildId);
-        const revision: unknown = req.get("X-Queue-Revision") ?? req.body?.revision;
-        if (revision !== undefined && revision !== snapshot.revision) {
-          error = "The queue changed. Refresh and try again.";
-          return;
-        }
-        if (session.player.isLoading) {
-          error = "The player is changing tracks. Please try again.";
-          return;
-        }
-        const from: unknown =
-          req.method === "DELETE" ? Number(req.params.position) : req.body?.from;
-        const to: unknown = req.body?.to;
-        const valid = (value: unknown): value is number =>
-          typeof value === "number" &&
-          Number.isInteger(value) &&
-          value >= 1 &&
-          value <= snapshot.tracks.length;
-        if (!valid(from) || (req.method !== "DELETE" && !valid(to))) {
-          status = 400;
-          error = "Invalid queue position.";
-          return;
-        }
-        if (req.method === "DELETE") await session.player.remove(from, actor.id, actor.username);
-        else session.player.reorder(from, to as number, actor.id, actor.username);
-      });
-      if (!accepted || error)
-        return res.status(status).json({ error: error ?? "The player is busy. Try again." });
-      return res.json(guildQueueSnapshot(guildId));
-    } catch {
-      return res.status(503).json({ error: "Queue update failed. Refresh and try again." });
-    }
-  };
-  router.delete("/queue/:position", mutateQueue);
-  router.post("/queue/reorder", mutateQueue);
+        return res.json(guildQueueSnapshot(guildId));
+      } catch {
+        return res.status(503).json({ error: "Queue update failed. Refresh and try again." });
+      }
+    };
+  router.delete(
+    "/queue/:position",
+    mutateQueue((req) => {
+      const position = Number(req.params.position);
+      return Number.isInteger(position) && position >= 1
+        ? { action: "remove", position }
+        : { error: "Invalid queue position." };
+    }),
+  );
+  router.post(
+    "/queue/reorder",
+    mutateQueue((req) => {
+      const from: unknown = req.body?.from;
+      const to: unknown = req.body?.to;
+      return typeof from === "number" &&
+        Number.isInteger(from) &&
+        from >= 1 &&
+        typeof to === "number" &&
+        Number.isInteger(to) &&
+        to >= 1
+        ? { action: "reorder", from, to }
+        : { error: "Invalid queue position." };
+    }),
+  );
+  router.post(
+    "/queue/skip",
+    mutateQueue(() => ({ action: "skip", origin: { source: "web", command: "web:skip" } })),
+  );
+  router.post("/queue/clear", mutateQueue(() => ({ action: "clear" })));
+  router.post(
+    "/queue/shuffle",
+    mutateQueue(() => ({ action: "shuffle", origin: { source: "web", command: "web:shuffle" } })),
+  );
   app.use("/api/dashboard/guilds/:guildId", router);
   app.get("/dashboard/guilds/:guildId", auth, (req, res) => {
     const guild = client.guilds.cache.get(String(req.params.guildId));

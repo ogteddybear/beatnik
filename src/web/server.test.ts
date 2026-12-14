@@ -783,8 +783,10 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
       assert.equal((await control({ action: "stop" }, memberCookie, "member")).status, 403);
       assert.equal((await control({ action: "stop" }, memberCookie, "missing")).status, 403);
       assert.equal(controlCalls, 0, "Unauthorized requests never acquire a player mutex");
-      for (const body of [{}, { action: "remove" }, { action: 123 }, null])
+      for (const body of [{}, { action: "remove" }, { action: "skip" }, { action: 123 }, null])
         assert.equal((await control(body)).status, 400);
+      const skipControlRes = await control({ action: "skip" });
+      assert.match((await skipControlRes.json()).error, /\/queue\/skip/);
       assert.equal((await control({ action: "pause" })).status, 200);
       assert.equal(remoteSessions.get("managed")?.player.isPaused, true);
       assert.equal((await control({ action: "pause" })).status, 200, "Pause is idempotent");
@@ -798,14 +800,29 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
         assert.equal(username, "Test");
         skips++;
       };
-      assert.equal((await control({ action: "skip" })).status, 200);
+      const queueSnap = (await (
+        await request("/api/dashboard/guilds/managed/queue", memberCookie)
+      ).json()) as { revision: string };
+      const queueSkip = (revision = queueSnap.revision) =>
+        originalFetch(`${origin}/api/dashboard/guilds/managed/queue/skip`, {
+          method: "POST",
+          headers: {
+            Cookie: memberCookie,
+            "Content-Type": "application/json",
+            "X-Sashimi-Request": "guild",
+            "X-Queue-Revision": revision,
+          },
+          body: "{}",
+        });
+      assert.equal((await queueSkip("stale")).status, 409);
+      assert.equal((await queueSkip()).status, 200);
       assert.equal(skips, 1);
       controlBusy = true;
-      assert.equal((await control({ action: "skip" })).status, 409);
+      assert.equal((await queueSkip()).status, 409);
       assert.equal(skips, 1);
       controlBusy = false;
       managedPlayer.isLoading = true;
-      assert.equal((await control({ action: "skip" })).status, 409);
+      assert.equal((await queueSkip()).status, 409);
       managedPlayer.isLoading = false;
       const managedMembership = userGuilds[0];
       managedMembership.permissions = "0";
@@ -824,7 +841,7 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
       assert.equal(stopped.status, 200);
       assert.equal((await stopped.json()).player, null);
       assert.equal(managedPlayer.isPlaying, false);
-      assert.equal((await control({ action: "skip" })).status, 409);
+      assert.equal((await control({ action: "pause" })).status, 409);
       remoteSessions.delete("managed");
       assert.equal((await control({ action: "pause" })).status, 409);
     } finally {

@@ -109,6 +109,53 @@ test("buttons enforce same-channel access, reject stale panels and route pause, 
     assert.equal(skips, 1);
     assert.equal(deferred, acknowledgements);
     assert.match(replies.at(-1) ?? "", /no longer active/);
+
+    // Rapid double-click on player:pause with a queued lock resolves the second click as resume.
+    valid = true;
+    player.isPaused = false;
+    let lockChain = Promise.resolve();
+    const queuedSession = {
+      player,
+      voice: {
+        channelId: "voice",
+        isCurrentMessage: () => true,
+        runControl: (action: () => Promise<void>) => {
+          const next = lockChain.then(action);
+          lockChain = next.catch(() => undefined);
+          return next.then(() => true);
+        },
+      },
+    };
+    const doubleClickReplies: string[] = [];
+    const makePauseClick = () =>
+      handlePlayerButton(
+        {
+          customId: "player:pause",
+          guildId: "guild",
+          guild: {
+            members: {
+              fetch: async () => {
+                await new Promise((r) => setTimeout(r, 5));
+                return { voice: { channelId: "voice" } };
+              },
+            },
+          },
+          client: { user: { id: "bot" } },
+          message: { id: "current", author: { id: "bot" } },
+          user: { id: "listener", username: "Listener" },
+          reply: async (payload: { content: string }) => {
+            doubleClickReplies.push(payload.content);
+          },
+          deferReply: async () => undefined,
+          editReply: async (content: string) => {
+            doubleClickReplies.push(content);
+          },
+        } as unknown as ButtonInteraction,
+        () => queuedSession,
+      );
+    await Promise.all([makePauseClick(), makePauseClick()]);
+    assert.deepEqual(doubleClickReplies, ["Paused.", "Resumed."]);
+    assert.equal(player.isPaused, false);
   } finally {
     db.close();
     archiveDb.close();

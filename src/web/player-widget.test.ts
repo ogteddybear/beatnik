@@ -50,23 +50,24 @@ test("live player widget renders safe titles, progress, upcoming tracks, pauses 
   }) as typeof window.setInterval;
   Object.defineProperty(window.document, "hidden", { value: false });
   let pendingControl!: (response: Response) => void;
-  const controls: RequestInit[] = [];
+  const controls: { url: string; options: RequestInit }[] = [];
   let denied = false;
   let savedQueue: unknown;
   window.prompt = () => "Saved queue";
-  window.fetch = async (_url, options) => {
-    if (String(_url) === "/api/playlists") {
+  window.fetch = async (url, options) => {
+    if (String(url) === "/api/playlists") {
       savedQueue = JSON.parse(String(options?.body));
       assert.equal(new Headers(options?.headers).get("X-Sashimi-Request"), "playlists");
       return Response.json({ playlist: { id: 1 } }, { status: 201 });
     }
     if (options?.method === "POST") {
-      controls.push(options);
+      controls.push({ url: String(url), options });
       if (denied) return new Response("", { status: 403 });
       return new Promise<Response>((resolve) => {
         pendingControl = resolve;
       });
     }
+    if (String(url).endsWith("/queue")) return Response.json({ revision: "rev-1" });
     return Response.json({ guilds: [guild] });
   };
   const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -91,8 +92,8 @@ test("live player widget renders safe titles, progress, upcoming tracks, pauses 
     root.querySelector<HTMLButtonElement>('[data-player-action="pause"]')?.click();
     assert.equal(root.querySelectorAll("button:disabled").length, 3);
     assert(root.querySelector(".spinner-border"));
-    assert.deepEqual(JSON.parse(String(controls[0].body)), { action: "pause" });
-    assert.equal(new Headers(controls[0].headers).get("X-Sashimi-Request"), "control");
+    assert.deepEqual(JSON.parse(String(controls[0].options.body)), { action: "pause" });
+    assert.equal(new Headers(controls[0].options.headers).get("X-Sashimi-Request"), "control");
     player.status = "paused";
     tick();
     await flush();
@@ -113,6 +114,9 @@ test("live player widget renders safe titles, progress, upcoming tracks, pauses 
       /permission/,
     );
     assert.equal(controls.length, 2, "Failed controls must not be automatically retried");
+    assert.equal(controls[1].url, "/api/dashboard/guilds/guild/queue/skip");
+    assert.equal(new Headers(controls[1].options.headers).get("X-Sashimi-Request"), "guild");
+    assert.equal(new Headers(controls[1].options.headers).get("X-Queue-Revision"), "rev-1");
     denied = false;
     root.querySelector<HTMLButtonElement>("[data-save-queue]")?.click();
     await flush();

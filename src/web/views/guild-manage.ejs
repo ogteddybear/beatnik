@@ -35,6 +35,11 @@
         <div id="guild-now-playing" aria-live="polite">
           <p class="text-secondary mb-0">Loading player…</p>
         </div>
+        <div id="guild-player-controls" class="d-flex flex-wrap gap-2 mt-3" hidden>
+          <button id="player-toggle" class="btn btn-sm btn-outline-secondary" type="button" disabled>Pause</button>
+          <button id="player-skip" class="btn btn-sm btn-outline-secondary" type="button" disabled>Skip</button>
+          <button id="player-stop" class="btn btn-sm btn-outline-danger" type="button" disabled>Stop</button>
+        </div>
       </section>
       <section class="panel page-section" aria-labelledby="settings-heading">
         <h2 id="settings-heading" class="h4">Server settings</h2>
@@ -54,7 +59,11 @@
       <section class="panel page-section" aria-labelledby="queue-heading">
         <h2 id="queue-heading" class="h4">Queue</h2>
         <p class="small text-body-secondary">Drag or use ↑/↓ to reorder.</p>
-        <button id="refresh-queue" class="btn btn-outline-secondary mb-3" type="button">Refresh queue</button>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <button id="refresh-queue" class="btn btn-outline-secondary" type="button">Refresh queue</button>
+          <button id="queue-shuffle" class="btn btn-outline-secondary" type="button" disabled>Shuffle</button>
+          <button id="queue-clear" class="btn btn-outline-danger" type="button" disabled>Clear upcoming</button>
+        </div>
         <p id="queue-status" class="status-text" role="status" aria-live="polite">Loading queue…</p>
         <ol id="full-queue" class="list-group"></ol>
       </section>

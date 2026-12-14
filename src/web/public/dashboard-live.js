@@ -471,6 +471,18 @@
     }
   }
 
+  function controlError(status) {
+    return new Error(
+      status === 401
+        ? "Sign in again to control playback."
+        : status === 403
+          ? "You no longer have permission to control this server."
+          : status === 409
+            ? "The player is busy or no longer active. Please try again."
+            : "The player action could not be applied. Check the current player before retrying.",
+    );
+  }
+
   async function controlPlayer(guildId, action, guildName) {
     if (pendingControls.has(guildId)) return;
     const feedback = document.getElementById("player-control-status");
@@ -478,23 +490,31 @@
     refreshPlayers(playerGuilds);
     feedback.textContent = `Applying ${action} in ${guildName}…`;
     try {
-      const response = await fetch(`/api/dashboard/guilds/${encodeURIComponent(guildId)}/control`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json", "X-Sashimi-Request": "control" },
-        body: JSON.stringify({ action }),
-      });
-      if (!response.ok) {
-        throw new Error(
-          response.status === 401
-            ? "Sign in again to control playback."
-            : response.status === 403
-              ? "You no longer have permission to control this server."
-              : response.status === 409
-                ? "The player is busy or no longer active. Please try again."
-                : "The player action could not be applied. Check the current player before retrying.",
-        );
+      const encodedGuildId = encodeURIComponent(guildId);
+      let response;
+      if (action === "skip") {
+        const queueResponse = await fetch(`/api/dashboard/guilds/${encodedGuildId}/queue`, {
+          credentials: "same-origin",
+        });
+        if (!queueResponse.ok) throw controlError(queueResponse.status);
+        const queue = await queueResponse.json().catch(() => null);
+        const headers = { "Content-Type": "application/json", "X-Sashimi-Request": "guild" };
+        if (queue?.revision) headers["X-Queue-Revision"] = queue.revision;
+        response = await fetch(`/api/dashboard/guilds/${encodedGuildId}/queue/skip`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers,
+          body: "{}",
+        });
+      } else {
+        response = await fetch(`/api/dashboard/guilds/${encodedGuildId}/control`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-Sashimi-Request": "control" },
+          body: JSON.stringify({ action }),
+        });
       }
+      if (!response.ok) throw controlError(response.status);
       feedback.textContent = `Applied ${action} in ${guildName}.`;
       try {
         await refreshList();

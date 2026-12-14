@@ -787,4 +787,23 @@ export class CorePlayer {
     this.notifyStateChange();
     return removed;
   }
+
+  shuffle(userId?: string, username?: string, origin?: PlaybackOrigin) {
+    if (this.isLive) throw new Error("Cannot shuffle a live stream.");
+    if (this.isLoading) throw new Error("The player is changing tracks. Please try again.");
+    const upcomingCount = Math.max(0, this.queue.tracks.length - (this.queue.currentIndex + 1));
+    this.queue.shuffle();
+    this.failedTracks.clear();
+    if (userId) {
+      this.logPlayerEvent({
+        userId,
+        username,
+        eventType: "player",
+        action: "shuffle",
+        metadata: { upcomingCount, ...origin },
+      });
+    }
+    this.notifyStateChange();
+    return upcomingCount;
+  }
 }

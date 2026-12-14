@@ -17,6 +17,7 @@ import { spotifyUsers } from "@/core/db/spotify-users";
 import { tidalUsers } from "@/core/db/tidal-users";
 import { userPlaylists } from "@/core/db/user-playlists";
 import { getGuildPlayerState, getSession } from "@/core/manager";
+import { runPlayerControl } from "@/core/player-controls";
 import { getPlayerControlSession } from "@/discord/player-buttons";
 import type { ProviderTrack } from "@/providers";
 import { DiscordScope, Strategy as DiscordStrategy } from "discord-strategy";
@@ -849,41 +850,47 @@ export function createWebServer(
     express.json({ limit: "1kb" }),
     async (req, res) => {
       const action: unknown = req.body?.action;
-      if (action !== "pause" && action !== "resume" && action !== "skip" && action !== "stop")
+      if (action === "skip")
+        return res
+          .status(400)
+          .json({ error: "Use /api/dashboard/guilds/:guildId/queue/skip to skip tracks." });
+      if (action !== "pause" && action !== "resume" && action !== "stop")
         return res.status(400).json({ error: "Invalid player action." });
       if (!isDashboardUser(req.user)) return res.sendStatus(401);
       const session = controlSession(req.params.guildId);
       if (!session) return res.status(409).json({ error: "There is no active player." });
       const { id, username } = req.user;
-      let applied = false;
+      const command = (() => {
+        switch (action) {
+          case "pause":
+            return { action: "pause" as const };
+          case "resume":
+            return { action: "resume" as const };
+          case "stop":
+            return {
+              action: "stop" as const,
+              reason: "user",
+              origin: { source: "web" as const, command: "web:stop" },
+            };
+        }
+      })();
       try {
-        const accepted = await session.voice.runControl(async () => {
-          const current = controlSession(req.params.guildId);
-          if (current?.player !== session.player || current?.voice !== session.voice) return;
-          const { player } = session;
-          if (
-            (!player.isPlaying && !(player.isLive && action === "stop")) ||
-            (player.isLoading && action !== "stop")
-          )
-            return;
-          switch (action) {
-            case "pause":
-              applied = player.isPaused || player.pause(id, username);
-              break;
-            case "resume":
-              applied = !player.isPaused || player.resume(id, username);
-              break;
-            case "skip":
-              await player.skip(id, undefined, username, { source: "web", command: "web:skip" });
-              applied = true;
-              break;
-            case "stop":
-              await player.stop(id, username, "user", { source: "web", command: "web:stop" });
-              applied = true;
-              break;
-          }
-        });
-        if (!accepted || !applied)
+        const result = await runPlayerControl(
+          session,
+          { userId: id, username },
+          command,
+          () => {
+            const current = controlSession(req.params.guildId);
+            if (current?.player !== session.player || current?.voice !== session.voice)
+              return { status: "stale", message: "The player changed. Please try again." };
+            if (!session.player.isPlaying && !(session.player.isLive && action === "stop"))
+              return {
+                status: "busy",
+                message: "The player is busy or changing tracks. Please try again.",
+              };
+          },
+        );
+        if (result.status !== "ok")
           return res
             .status(409)
             .json({ error: "The player is busy or changing tracks. Please try again." });

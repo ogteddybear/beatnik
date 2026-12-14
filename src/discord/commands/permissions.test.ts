@@ -18,10 +18,10 @@ test("playback and queue commands enforce same-VC and dj_role_id rules", async (
   try {
     const { updateGuildPlayerSettings } = await import("../../core/db/guild-settings");
     const { deleteSession, getOrCreateSession } = await import("../../core/manager");
-    const { execute: skip } = await import("./skip/command");
-    const { execute: stop } = await import("./stop/command");
-    const { execute: shuffle } = await import("./shuffle/command");
-    const { execute: clear } = await import("./clear/command");
+    const { execute: skip, skipWithInteraction } = await import("./skip/command");
+    const { execute: stop, stopWithInteraction } = await import("./stop/command");
+    const { execute: shuffle, shuffleWithInteraction } = await import("./shuffle/command");
+    const { execute: clear, clearWithInteraction } = await import("./clear/command");
     const { execute: volume } = await import("./volume/command");
     const { execute: remove, removeQueueWithInteraction } = await import("./remove/command");
     const { execute: libraryRemove } = await import("./library/remove/command");
@@ -108,17 +108,38 @@ test("playback and queue commands enforce same-VC and dj_role_id rules", async (
       return session;
     };
 
+    const controlFor = (session: ReturnType<typeof resetSession>) => {
+      let locks = 0;
+      return {
+        control: {
+          player: session.player,
+          voice: {
+            channelId: "bot-vc",
+            isCurrentMessage: () => true,
+            runControl: async (action: () => Promise<void>) => {
+              locks++;
+              await action();
+              return true;
+            },
+          },
+        },
+        getLocks: () => locks,
+      };
+    };
+
     // 1. skip / stop / shuffle: require same VC as bot.
     {
       const session = resetSession();
+      const { control, getLocks } = controlFor(session);
       let skips = 0;
       session.player.skip = async () => {
         skips++;
       };
 
       const noVc = makeInteraction({ userChannel: null, botChannel: "bot-vc" });
-      await skip(noVc.interaction);
+      await skipWithInteraction(noVc.interaction, null, () => control);
       assert.equal(skips, 0);
+      assert.equal(getLocks(), 0);
       assert.match(noVc.lastReply(), /join a voice channel/i);
 
       const wrongVc = makeInteraction({ userChannel: "other-vc", botChannel: "bot-vc" });
@@ -127,12 +148,14 @@ test("playback and queue commands enforce same-VC and dj_role_id rules", async (
       assert.match(wrongVc.lastReply(), /voice channel/i);
 
       const sameVc = makeInteraction({ userChannel: "bot-vc", botChannel: "bot-vc" });
-      await skip(sameVc.interaction);
+      await skipWithInteraction(sameVc.interaction, null, () => control);
       assert.equal(skips, 1);
+      assert.equal(getLocks(), 1);
     }
 
     {
       const session = resetSession();
+      const { control, getLocks } = controlFor(session);
       const origShuffle = session.queue.shuffle.bind(session.queue);
       let shuffles = 0;
       session.queue.shuffle = () => {
@@ -146,12 +169,14 @@ test("playback and queue commands enforce same-VC and dj_role_id rules", async (
       assert.match(wrongVc.lastReply(), /voice channel/i);
 
       const sameVc = makeInteraction({ userChannel: "bot-vc", botChannel: "bot-vc" });
-      await shuffle(sameVc.interaction);
+      await shuffleWithInteraction(sameVc.interaction, () => control);
       assert.equal(shuffles, 1);
+      assert.equal(getLocks(), 1);
     }
 
     {
       const session = resetSession();
+      const { control, getLocks } = controlFor(session);
       let stops = 0;
       session.player.stop = async () => {
         stops++;
@@ -163,8 +188,9 @@ test("playback and queue commands enforce same-VC and dj_role_id rules", async (
       assert.match(wrongVc.lastReply(), /voice channel/i);
 
       const sameVc = makeInteraction({ userChannel: "bot-vc", botChannel: "bot-vc" });
-      await stop(sameVc.interaction);
+      await stopWithInteraction(sameVc.interaction, () => control);
       assert.equal(stops, 1);
+      assert.equal(getLocks(), 1);
     }
 
     // 2. clear / volume / remove / library-remove queue:
@@ -173,14 +199,16 @@ test("playback and queue commands enforce same-VC and dj_role_id rules", async (
 
     {
       const session = resetSession();
+      const { control, getLocks } = controlFor(session);
       const wrongVc = makeInteraction({ userChannel: "other-vc", botChannel: "bot-vc" });
       await clear(wrongVc.interaction);
       assert.equal(session.queue.tracks.length, 5);
       assert.match(wrongVc.lastReply(), /voice channel/i);
 
       const sameVc = makeInteraction({ userChannel: "bot-vc", botChannel: "bot-vc" });
-      await clear(sameVc.interaction);
+      await clearWithInteraction(sameVc.interaction, () => control);
       assert.equal(session.queue.tracks.length, 1);
+      assert.equal(getLocks(), 1);
     }
 
     {
@@ -244,14 +272,16 @@ test("playback and queue commands enforce same-VC and dj_role_id rules", async (
 
     {
       const session = resetSession();
+      const { control, getLocks } = controlFor(session);
       const noDj = makeInteraction({ userChannel: "bot-vc", botChannel: "bot-vc", roles: [] });
       await clear(noDj.interaction);
       assert.equal(session.queue.tracks.length, 5);
       assert.match(noDj.lastReply(), /DJ role/i);
 
       const withDj = makeInteraction({ userChannel: null, botChannel: "bot-vc", roles: [djRoleId] });
-      await clear(withDj.interaction);
+      await clearWithInteraction(withDj.interaction, () => control);
       assert.equal(session.queue.tracks.length, 1);
+      assert.equal(getLocks(), 1);
     }
 
     {

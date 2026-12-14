@@ -145,6 +145,57 @@ test("player pause, loop, skip, error recovery and cancellation preserve state",
       "two",
       "Explicit next does not invoke natural track repeat",
     );
+
+    const { runPlayerControl } = await import("./player-controls");
+    const ctrlQueue = new Queue();
+    ctrlQueue.tracks = ["a", "b", "c", "d"].map(track);
+    const ctrlPlayer = new CorePlayer("ctrl-guild", ctrlQueue, [provider]);
+    ctrlPlayer.onStream = (_t, stream) => {
+      stream.destroy();
+    };
+    ctrlPlayer.onPause = () => true;
+    await ctrlPlayer.play();
+    let ctrlBusy = false;
+    let ctrlLocks = 0;
+    const ctrlSession = {
+      player: ctrlPlayer,
+      voice: {
+        runControl: async (fn: () => Promise<void>) => {
+          ctrlLocks++;
+          if (ctrlBusy) return false;
+          await fn();
+          return true;
+        },
+      },
+    };
+    const actor = { userId: "actor", username: "Actor" };
+    assert.equal((await runPlayerControl(ctrlSession, actor, { action: "pause" })).status, "ok");
+    assert.equal(ctrlPlayer.isPaused, true);
+    assert.equal((await runPlayerControl(ctrlSession, actor, { action: "resume" })).status, "ok");
+    assert.equal(ctrlPlayer.isPaused, false);
+    assert.equal((await runPlayerControl(ctrlSession, actor, { action: "shuffle" })).status, "ok");
+    assert.equal(ctrlQueue.nowPlaying?.id, "a");
+    assert.deepEqual([...ctrlQueue.tracks.map((t) => t.id)].sort(), ["a", "b", "c", "d"]);
+    const removedRes = await runPlayerControl(ctrlSession, actor, { action: "remove", position: 2 });
+    assert.equal(removedRes.status, "ok");
+    assert.equal(ctrlQueue.tracks.length, 3);
+    const removeEvents = getLatestEvents(20).filter(
+      (event) => event.guild_id === "ctrl-guild" && event.action === "remove",
+    );
+    assert(removeEvents.some((e) => e.event_type === "player"));
+    const libRemove = removeEvents.find((e) => e.event_type === "library");
+    assert(libRemove);
+    assert.equal(JSON.parse(libRemove.metadata ?? "{}").target, "queue");
+    assert.equal((await runPlayerControl(ctrlSession, actor, { action: "skip" })).status, "ok");
+    assert.equal(ctrlQueue.currentIndex, 1);
+    assert.equal((await runPlayerControl(ctrlSession, actor, { action: "clear" })).status, "ok");
+    assert.equal(ctrlQueue.tracks.length, 2);
+    ctrlBusy = true;
+    assert.equal((await runPlayerControl(ctrlSession, actor, { action: "stop" })).status, "busy");
+    ctrlBusy = false;
+    assert.equal((await runPlayerControl(ctrlSession, actor, { action: "stop" })).status, "ok");
+    assert.equal(ctrlQueue.tracks.length, 0);
+    assert.equal(ctrlLocks, 8);
   } finally {
     db.close();
     archiveDb.close();

@@ -4,6 +4,12 @@
   const status = document.getElementById("queue-status");
   const playerRoot = document.getElementById("guild-now-playing");
   const playerStatus = document.getElementById("guild-player-status");
+  const playerControls = document.getElementById("guild-player-controls");
+  const toggleBtn = document.getElementById("player-toggle");
+  const skipBtn = document.getElementById("player-skip");
+  const stopBtn = document.getElementById("player-stop");
+  const shuffleBtn = document.getElementById("queue-shuffle");
+  const clearBtn = document.getElementById("queue-clear");
   let snapshot = null;
   let busy = false;
   let dragging = false;
@@ -105,8 +111,35 @@
       playerRoot.append(pos, progress);
     }
   }
+  function renderControls(player) {
+    const loading = busy || snapshot?.loading;
+    if (playerControls) playerControls.hidden = !player;
+    if (toggleBtn) {
+      const action = player?.status === "paused" ? "resume" : "pause";
+      toggleBtn.textContent = action === "resume" ? "Resume" : "Pause";
+      toggleBtn.dataset.playerAction = action;
+      toggleBtn.hidden = !player || !!player.isLive;
+      toggleBtn.disabled = loading || !player || !!player.isLive || player.status === "loading";
+    }
+    if (skipBtn) {
+      skipBtn.hidden = !player || !!player.isLive;
+      skipBtn.disabled = loading || !player || !!player.isLive || player.status === "loading";
+    }
+    if (stopBtn) {
+      stopBtn.hidden = !player;
+      stopBtn.disabled = busy || !player;
+    }
+    const hasUpcoming = Boolean(
+      snapshot && snapshot.tracks.some((track) => !track.current && !track.played),
+    );
+    const queueDisabled = loading || !snapshot || !!player?.isLive || !hasUpcoming;
+    if (shuffleBtn) shuffleBtn.disabled = queueDisabled;
+    if (clearBtn) clearBtn.disabled = queueDisabled;
+  }
   function render() {
-    renderPlayer(snapshot.player ?? null);
+    const player = snapshot?.player ?? null;
+    renderPlayer(player);
+    renderControls(player);
     list.replaceChildren();
     for (const track of snapshot.tracks) {
       const row = document.createElement("li");
@@ -170,9 +203,40 @@
       snapshot = await request(path, {
         method,
         headers: { "X-Queue-Revision": snapshot.revision },
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        body: body !== undefined && body !== null ? JSON.stringify(body) : method === "POST" ? "{}" : undefined,
       });
       status.textContent = "Queue updated.";
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      busy = false;
+      render();
+    }
+  }
+  async function control(action) {
+    if (busy || !snapshot) return;
+    version++;
+    busy = true;
+    render();
+    try {
+      const response = await fetch(`${base}/control`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Sashimi-Request": "control",
+        },
+        body: JSON.stringify({ action }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(
+          body?.error || `Request failed (${response.status}). Check your permissions and refresh.`,
+        );
+      }
+      snapshot = await request("/queue");
+      status.textContent =
+        action === "stop" ? "Playback stopped and queue cleared." : "Playback updated.";
     } catch (error) {
       status.textContent = error.message;
     } finally {
@@ -230,6 +294,11 @@
     }
   });
   document.getElementById("refresh-queue").addEventListener("click", () => void refresh());
+  toggleBtn?.addEventListener("click", () => void control(toggleBtn.dataset.playerAction || "pause"));
+  skipBtn?.addEventListener("click", () => void mutate("/queue/skip"));
+  stopBtn?.addEventListener("click", () => void control("stop"));
+  shuffleBtn?.addEventListener("click", () => void mutate("/queue/shuffle"));
+  clearBtn?.addEventListener("click", () => void mutate("/queue/clear"));
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) void refresh();
   });

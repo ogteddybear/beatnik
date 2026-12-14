@@ -60,10 +60,15 @@ test("guild management UI saves settings, renders safe full queues, deletes and 
     const method = options?.method ?? "GET";
     const body: unknown = options?.body ? JSON.parse(String(options.body)) : null;
     requests.push({ path: pathname, method, body });
-    assert.equal(new Headers(options?.headers).get("X-Sashimi-Request"), "guild");
+    const headers = new Headers(options?.headers);
+    if (pathname.endsWith("/control")) {
+      assert.equal(headers.get("X-Sashimi-Request"), "control");
+      return Response.json({ player: snapshot.player });
+    }
+    assert.equal(headers.get("X-Sashimi-Request"), "guild");
     if (pathname.endsWith("/settings"))
       return Response.json({ volume: 40, autoplay_enabled: true, dj_role_id: null });
-    if (method !== "GET") assert.equal(new Headers(options?.headers).get("X-Queue-Revision"), "v1");
+    if (method !== "GET") assert.equal(headers.get("X-Queue-Revision"), "v1");
     return Response.json(snapshot);
   };
   const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -124,6 +129,24 @@ test("guild management UI saves settings, renders safe full queues, deletes and 
       ),
     );
     assert.match(window.document.querySelector("#queue-status")?.textContent ?? "", /updated/);
+
+    for (const [selector, expectedPath] of [
+      ["#player-toggle", "/control"],
+      ["#player-skip", "/queue/skip"],
+      ["#queue-shuffle", "/queue/shuffle"],
+      ["#queue-clear", "/queue/clear"],
+      ["#player-stop", "/control"],
+    ] as const) {
+      const btn = window.document.querySelector<HTMLButtonElement>(selector);
+      assert(btn, `Expected ${selector}`);
+      assert.equal(btn.disabled, false, `Expected ${selector} enabled`);
+      btn.click();
+      await flush();
+      assert(
+        requests.some((request) => request.method === "POST" && request.path.endsWith(expectedPath)),
+        `Expected ${selector} click to POST ${expectedPath}`,
+      );
+    }
   } finally {
     window.close();
   }

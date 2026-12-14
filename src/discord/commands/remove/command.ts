@@ -1,5 +1,4 @@
-import { logEvent } from "@/core/db/guild-events";
-import { libraryTrackMetadata } from "@/core/event-metadata";
+import { runPlayerControl } from "@/core/player-controls";
 import type { CommandExecuter } from "@/discord/commands";
 import { requireDjOrSameVoiceChannel } from "@/discord/messaging";
 import { getPlayerControlSession } from "@/discord/player-buttons";
@@ -14,7 +13,6 @@ export async function removeQueueWithInteraction(
     await interaction.reply({ content: "Use /remove in a server.", flags: MessageFlags.Ephemeral });
     return;
   }
-  const guildId = interaction.guildId;
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   const session = lookup(interaction.guildId);
   const voice = session?.voice;
@@ -23,44 +21,20 @@ export async function removeQueueWithInteraction(
     await interaction.editReply("There is no active queue.");
     return;
   }
-  const accepted = await voice.runControl(async () => {
-    if (session.player.isLoading) {
-      await interaction.editReply("The player is changing tracks. Please try again.");
-      return;
-    }
-    const removed = await session.player.remove(
-      position,
-      interaction.user.id,
-      interaction.user.username,
-    );
-    if (removed) {
-      try {
-        logEvent({
-          guildId,
-          userId: interaction.user.id,
-          username: interaction.user.username,
-          eventType: "library",
-          action: "remove",
-          trackId: removed.id,
-          trackName: removed.title,
-          metadata: {
-            ...libraryTrackMetadata([removed], "single_track"),
-            position,
-            target: "queue",
-          },
-        });
-      } catch {
-        console.error("Unable to record library removal event.");
-      }
-    }
-    await interaction.editReply(
-      removed
-        ? `Removed ${inlineCode(removed.title.slice(0, 200))} from position ${position}.`
-        : `Choose a queue position between 1 and ${session.player.queue.tracks.length}.`,
-    );
-  });
-  if (!accepted)
-    await interaction.editReply("Another player action is in progress. Please try again.");
+  const result = await runPlayerControl(
+    session,
+    { userId: interaction.user.id, username: interaction.user.username },
+    { action: "remove", position },
+  );
+  if (result.status !== "ok") {
+    await interaction.editReply(result.message);
+    return;
+  }
+  await interaction.editReply(
+    result.removed
+      ? `Removed ${inlineCode(result.removed.title.slice(0, 200))} from position ${position}.`
+      : `Choose a queue position between 1 and ${session.player.queue.tracks.length}.`,
+  );
 }
 
 export const execute: CommandExecuter = async (interaction) => {
