@@ -1,3 +1,4 @@
+import { config } from "@/core/config";
 import { db } from "@/core/db/client";
 import { logEvent } from "@/core/db/guild-events";
 import {
@@ -42,7 +43,7 @@ export function mountOnboarding(
       return res.render("onboard", {
         username: actor.username,
         avatarUrl: "",
-        isAdmin: actor.id === "258189484053495809",
+        isAdmin: actor.id === config.discord.ownerId,
         guildId: guild.id,
         guildName: guild.name,
         settings: {

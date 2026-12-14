@@ -1,3 +1,4 @@
+import { config } from "@/core/config";
 import { PROVIDER_IDS, getBotSettings, saveBotSettings } from "@/core/db/bot-settings";
 import { db } from "@/core/db/client";
 import { userRecap } from "@/core/db/recap";
@@ -5,7 +6,6 @@ import { applyConfiguredPresence } from "@/discord/presence";
 import type { Client } from "discord.js";
 import express from "express";
 
-const OWNER = "258189484053495809";
 interface User {
   id: string;
   username: string;
@@ -22,7 +22,7 @@ export function mountFinalPanel(
     if (!actor) return res.redirect("/");
     return res.render("recap", {
       ...actor,
-      isAdmin: actor.id === OWNER,
+      isAdmin: actor.id === config.discord.ownerId,
       recap: userRecap(actor.id),
     });
   });
@@ -42,7 +42,7 @@ export function mountFinalPanel(
     res.set("Cache-Control", "private, no-store");
     const actor = user(req);
     if (!actor) return res.sendStatus(401);
-    if (actor.id !== OWNER) return res.sendStatus(403);
+    if (actor.id !== config.discord.ownerId) return res.sendStatus(403);
     next();
   };
   app.get("/admin/bot", owner, (req, res) => {

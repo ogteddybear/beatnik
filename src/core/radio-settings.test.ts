@@ -13,6 +13,7 @@ test("guild settings persist volume; autoplay is bounded, cancellable and only r
   Object.assign(process.env, {
     TOKEN: "test",
     CLIENT_ID: "123",
+    OWNER_ID: "test-owner-id",
     LIBRARY_PATH: directory,
     DATABASE_URL: path.join(directory, "library.db"),
   });
@@ -95,7 +96,7 @@ test("guild settings persist volume; autoplay is bounded, cancellable and only r
     await autoplayCommand(command("member"));
     assert.match(String(replies.pop()), /permission/);
     assert.equal(getGuildPlayerSettings("command-guild").autoplay_enabled, false);
-    await autoplayCommand(command("258189484053495809"));
+    await autoplayCommand(command("test-owner-id"));
     assert.equal(getGuildPlayerSettings("command-guild").autoplay_enabled, true);
     updateGuildPlayerSettings("command-guild", { dj_role_id: "123456789012345678" });
     await autoplayCommand(command("dj", true));

@@ -64,7 +64,7 @@ interface DiscordGuild {
 
 const MANAGE_GUILD = 0x20n;
 const ADMINISTRATOR = 0x8n;
-const ADMIN_USER_ID = "258189484053495809";
+const ADMIN_USER_ID = config.discord.ownerId;
 const DAY = 86_400_000;
 const EVENT_TYPES = new Set([
   "command",

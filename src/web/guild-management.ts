@@ -1,3 +1,4 @@
+import { config } from "@/core/config";
 import { logEvent } from "@/core/db/guild-events";
 import {
   type GuildPlayerSettings,
@@ -184,7 +185,7 @@ export function mountGuildManagement(
     return res.render("guild-manage", {
       username: actor.username,
       avatarUrl: "",
-      isAdmin: actor.id === "258189484053495809",
+      isAdmin: actor.id === config.discord.ownerId,
       guildId: guild.id,
       guildName: guild.name,
     });

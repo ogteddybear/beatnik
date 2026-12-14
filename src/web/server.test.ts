@@ -14,6 +14,7 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
   const libraryPath = await mkdtemp(path.join(os.tmpdir(), "sashimi-web-test-"));
   process.env.TOKEN = "test-token";
   process.env.CLIENT_ID = "123456789012345678";
+  process.env.OWNER_ID = "test-owner-id";
   delete process.env.DISCORD_CLIENT_ID;
   process.env.DISCORD_CLIENT_SECRET = "test-client-secret";
   process.env.DISCORD_REDIRECT_URI = "http://localhost:8080/auth/callback";
@@ -55,7 +56,7 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
     ["managed", "admin"],
   );
   assert.deepEqual(
-    authorizedGuilds(botClient, "258189484053495809", []).map((guild) => guild.id),
+    authorizedGuilds(botClient, "test-owner-id", []).map((guild) => guild.id),
     ["managed", "member", "admin"],
   );
   await mkdir(path.join(libraryPath, "managed"));
@@ -309,7 +310,7 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
         return `connect.sid=${encodeURIComponent(`s:${sid}.${signature}`)}`;
       };
       const memberCookie = cookieFor("ordinary-user");
-      const ownerCookie = cookieFor("258189484053495809");
+      const ownerCookie = cookieFor("test-owner-id");
       const { getOrCreateSession } = await import("@/core/manager");
       for (const [id, title] of [
         ["managed", "Managed song"],

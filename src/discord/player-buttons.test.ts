@@ -10,6 +10,7 @@ test("buttons enforce same-channel access, reject stale panels and route pause, 
   Object.assign(process.env, {
     TOKEN: "test-token",
     CLIENT_ID: "123456789012345678",
+    OWNER_ID: "test-owner-id",
     LIBRARY_PATH: directory,
     DATABASE_URL: path.join(directory, "library.db"),
   });

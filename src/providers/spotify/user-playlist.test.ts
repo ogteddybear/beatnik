@@ -11,6 +11,7 @@ test("Spotify playlists use per-user authorization, paginate and fall back only 
   Object.assign(process.env, {
     TOKEN: "test",
     CLIENT_ID: "123",
+    OWNER_ID: "test-owner-id",
     LIBRARY_PATH: directory,
     DATABASE_URL: path.join(directory, "library.db"),
     SPOTIFY_CLIENT_ID: "client",

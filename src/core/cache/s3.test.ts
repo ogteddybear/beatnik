@@ -60,6 +60,7 @@ test("stage guild audio on disk, upload it to S3, and record its storage locatio
   Object.assign(process.env, {
     TOKEN: "test-token",
     CLIENT_ID: "123456789012345678",
+    OWNER_ID: "test-owner-id",
     LIBRARY_PATH: directory,
     DATABASE_URL: ":memory:",
     AWS_ACCESS_KEY_ID: "test-key",

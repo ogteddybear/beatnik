@@ -17,7 +17,7 @@ Discord music bot (`sashimi` v5.0.4) with an Express/EJS web dashboard, built on
 
 ### Environment Variables
 
-- **Required at boot** (`src/core/config.ts` & `src/web/server.ts`): `TOKEN`, `CLIENT_ID`, `LIBRARY_PATH`, `DATABASE_URL`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`, `SESSION_SECRET`.
+- **Required at boot** (`src/core/config.ts` & `src/web/server.ts`): `TOKEN`, `CLIENT_ID`, `OWNER_ID`, `LIBRARY_PATH`, `DATABASE_URL`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`, `SESSION_SECRET`.
 - **Optional Discord/Bot**: `DISCORD_CLIENT_ID` (defaults to `CLIENT_ID`), `COACH_USER_ID` (`/coach` restriction), `PORT` (`8080`), `NODE_ENV`, `PLAYER_ID` (typed in config, currently unused in `createInnertubeClient`), `USE_MOCK_PROVIDER`.
 - **Optional Providers**: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`, `SPOTIFY_MARKET`; `TIDAL_CLIENT_ID`, `TIDAL_CLIENT_SECRET`, `TIDAL_REDIRECT_URI`, `TIDAL_COUNTRY_CODE`.
 - **Optional S3/Tigris Cache** (`src/core/cache/s3.ts`): `BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3` (defaults to `https://t3.storage.dev`).
@@ -106,12 +106,12 @@ src/
   | `/tidal` (`link`, `unlink`, `playlists`) | No (works in DMs) | None | Caller's linked Tidal tokens |
   | `/tidal` (`load`) | Yes | Any VC | Caller's linked Tidal tokens |
   | `/autoplay` | Yes | None | `OWNER_ID`, `ManageGuild`, or `dj_role_id` |
-  | `/diagnostics` | No | None | `OWNER_ID` (`"258189484053495809"`) |
+  | `/diagnostics` | No | None | `OWNER_ID` (`config.discord.ownerId`) |
   | `/coach` | Yes | Any VC | `COACH_USER_ID` |
   | Now Playing buttons (`pause`/`skip`/`loop`/`stop`) | Yes | Same VC as bot | Active panel message check |
 - **Web Dashboard Permissions (`src/web/server.ts`)**:
   - Authenticated via Discord OAuth (`identify`, `guilds` scopes) stored in `LIBRARY_PATH/sessions.db` (`connect-sqlite3`).
-  - Guild access requires `MANAGE_GUILD` or `ADMINISTRATOR` permission on a guild where the bot is present; `ADMIN_USER_ID` (`"258189484053495809"`) sees all guilds and `/admin` routes.
+  - Guild access requires `MANAGE_GUILD` or `ADMINISTRATOR` permission on a guild where the bot is present; `ADMIN_USER_ID` (`config.discord.ownerId`) sees all guilds and `/admin` routes.
 
 ## 5. State Management
 
@@ -148,7 +148,7 @@ src/
 
 ## 8. Known Rough Edges & Caveats
 
-- **Hardcoded Owner ID**: `"258189484053495809"` is duplicated across 6 files (`src/core/diagnostics.ts`, `src/web/server.ts`, `src/web/final-panel.ts`, `src/web/guild-management.ts`, `src/web/onboarding.ts`, `src/web/playlist-editor.ts`).
+- **Owner ID**: Configured via required `OWNER_ID` env var (`config.discord.ownerId`, enforced by `pnpm run check:owner-id`).
 - **Two SQLite drivers**: App DB uses `better-sqlite3`, while Express sessions (`connect-sqlite3`) pull in `sqlite3` as a second native SQLite dependency.
 - **`jsdom` global mutation (`src/providers/youtube/minter.ts`)**: `getWebPoMinter()` mutates `globalThis.window`, `document`, `location`, `origin`, and `navigator` and runs `new Function(...)` for BotGuard/YouTube player JS (`src/providers/youtube/client.ts` also uses `new Function` in `Platform.shim.eval`).
 - **Unused/partially wired config**: `config.youtube.player_id` (`PLAYER_ID`) is accepted in `createInnertubeClient(_config)` but ignored. `README.md` still shows a `node-v22.x` badge while `package.json` requires `>=24.17.0`.
@@ -159,4 +159,4 @@ src/
 
 1. Permissions policy: keep open server control as-is (documented above), or enforce `dj_role_id` when set with a voice-channel-presence fallback?
 2. `PLAYER_ID` / YouTube SABR fallback: `fly logs --no-tail` only exposes a short recent ring buffer (no 30-day history); confirm whether to proceed with deleting the SABR fallback (`stream.ts`, `minter.ts`, `googlevideo`, `bgutils-js`, `jsdom`, `PLAYER_ID`) while keeping `youtubei.js` for metadata/search.
-3. Ready to execute when confirmed: move `"258189484053495809"` to `OWNER_ID` in `config.ts` (+ startup assertion + CI grep), and swap `connect-sqlite3` → `better-sqlite3` session store.
+3. Ready to execute when confirmed: swap `connect-sqlite3` → `better-sqlite3` session store.

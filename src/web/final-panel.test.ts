@@ -13,6 +13,7 @@ test("recap is user-scoped and honest about missing metadata; bot controls persi
   Object.assign(process.env, {
     TOKEN: "test",
     CLIENT_ID: "123",
+    OWNER_ID: "test-owner-id",
     LIBRARY_PATH: dir,
     DATABASE_URL: path.join(dir, "library.db"),
   });
@@ -84,14 +85,14 @@ test("recap is user-scoped and honest about missing metadata; bot controls persi
     assert.equal((await request("/admin/bot")).status, 403);
     const settings = { ...getBotSettings(), activity: "Music night", status: "idle" };
     assert.equal((await request("/api/admin/bot", "user", settings)).status, 403);
-    assert.equal((await request("/api/admin/bot", "258189484053495809", settings, "")).status, 403);
+    assert.equal((await request("/api/admin/bot", "test-owner-id", settings, "")).status, 403);
     assert.equal(
-      (await request("/api/admin/bot", "258189484053495809", { ...settings, status: "bad" }))
+      (await request("/api/admin/bot", "test-owner-id", { ...settings, status: "bad" }))
         .status,
       400,
     );
     settings.providers.youtube = false;
-    assert.equal((await request("/api/admin/bot", "258189484053495809", settings)).status, 200);
+    assert.equal((await request("/api/admin/bot", "test-owner-id", settings)).status, 200);
     assert.equal(getBotSettings().activity, "Music night");
     assert.equal(isProviderEnabled("youtube"), false);
     assert.equal(isProviderEnabled("spotify-link-resolver"), false);

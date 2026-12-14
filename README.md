@@ -55,6 +55,7 @@ Change `/path/on/your/computer` to a directory where Sashimi's files can live, s
 | ------------ | ------------ |
 | `TOKEN`  | Discord developer portal > Applications > [your app] > Bot > Token  |
 | `CLIENT_ID` | Discord developer portal > Applications > [your app] > OAuth2 > Client ID  |
+| `OWNER_ID` | Bot owner Discord user ID (grants `/diagnostics` and `/admin` dashboard access). |
 | `PLAYER_ID` | (Optional) Player ID override. Can be used to work around temporary issues when YouTube introduces breaking changes by forcing an older player. |
 | `DISCORD_CLIENT_ID` | (Optional) Discord OAuth2 application Client ID; defaults to the bot's `CLIENT_ID`. |
 | `DISCORD_CLIENT_SECRET` | Discord OAuth2 application Client Secret. Keep private. |
@@ -74,7 +75,7 @@ Raw Macaroon tokens beginning with `fm2_` are sent with the `FlyV1` authorizatio
 scheme. Values already beginning with `FlyV1 ` are used unchanged. Other token
 formats retain legacy `Bearer` authentication.
 
-Infrastructure Health is visible only to owner `258189484053495809` on `/admin`.
+Infrastructure Health is visible only to the configured `OWNER_ID` on `/admin`.
 It displays process RSS and uptime, 1/5/15-minute OS load averages, and a rough
 CPU load percentage (1-minute load divided by CPU core count, not actual CPU
 utilization). CPU load is unavailable on Windows, where Node reports zero load averages.
@@ -186,8 +187,8 @@ on new playback events. Historical missing metadata is not invented. “Estimate
 total track playtime” sums known track durations, including skipped tracks; it is
 not measured listening time or a record of everyone present in voice.
 
-`/admin/bot` and `POST /api/admin/bot` are restricted to owner
-`258189484053495809`. Status, activity text and provider switches persist via
+`/admin/bot` and `POST /api/admin/bot` are restricted to the configured
+`OWNER_ID`. Status, activity text and provider switches persist via
 migration `011_bot_settings`. POST requires JSON and `X-Sashimi-Request: bot`.
 Disabling a provider blocks new resolution, playback and downloads without
 interrupting current audio. Spotify playback depends on YouTube. Empty activity
@@ -261,7 +262,7 @@ Management APIs:
 Mutations require `X-Sashimi-Request: guild`; POSTs require JSON. Queue mutations
 accept `X-Queue-Revision` (or `revision` in the POST body) for optimistic concurrency.
 
-`/diagnostics` is restricted to bot owner `258189484053495809` and replies ephemerally.
+`/diagnostics` is restricted to the configured `OWNER_ID` and replies ephemerally.
 It shows process uptime/RSS, host CPU load averages (not process CPU utilization),
 database file sizes and live/archive event counts, SoundCloud Client ID presence
 (never its value), configured YouTube SABR/fallback status, and a bounded Spotify

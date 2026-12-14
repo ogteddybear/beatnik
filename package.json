@@ -15,6 +15,7 @@
     "lint": "npx eslint ./src",
     "lint:fix": "npx eslint ./src --fix",
     "typecheck": "tsc --noEmit",
+    "check:owner-id": "node -e \"import('node:child_process').then(({spawnSync})=>{const id='258189484'+'053495809';const r=spawnSync('git',['grep','-nF',id],{encoding:'utf8'});if(r.status===0){console.error('Hardcoded owner ID found:\\n'+r.stdout);process.exit(1)}if(r.status!==1){console.error(r.stderr);process.exit(r.status??2)}})\"",
     "dev:docker": "docker compose -f 'docker-compose.dev.yml' up --build --remove-orphans",
     "next:up": "docker compose -f 'docker-compose.next.yml' up --build --remove-orphans",
     "next:build": "docker build --target prod -t nickseman/beatnik:next .",

@@ -1,3 +1,4 @@
+import { config } from "@/core/config";
 import { resolveCustomPlaylistTrack, supportedTrackUrl } from "@/core/custom-playlists";
 import { isProviderEnabled } from "@/core/db/bot-settings";
 import { logEvent } from "@/core/db/guild-events";
@@ -124,7 +125,7 @@ export function mountPlaylistEditor(
       playlist,
       username: "Your playlists",
       avatarUrl: "",
-      isAdmin: userId === "258189484053495809",
+      isAdmin: userId === config.discord.ownerId,
     });
   });
   app.get("/api/playlists/:id", auth, (req, res) => {

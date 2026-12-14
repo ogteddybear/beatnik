@@ -11,6 +11,7 @@ test("guild quotas bound unknown-size and concurrent writes and preserve streami
   const directory = await mkdtemp(path.join(os.tmpdir(), "sashimi-quota-test-"));
   process.env.TOKEN = "test-token";
   process.env.CLIENT_ID = "123456789012345678";
+  process.env.OWNER_ID = "test-owner-id";
   process.env.LIBRARY_PATH = directory;
   process.env.DATABASE_URL = path.join(directory, "library.db");
   const { db, archiveDb } = await import("../db/client");

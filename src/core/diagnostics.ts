@@ -4,10 +4,11 @@ import { EmbedBuilder } from "discord.js";
 import { stat } from "node:fs/promises";
 import os from "node:os";
 
+import { config } from "./config";
 import { archivePath, db } from "./db/client";
 import { providers } from "./manager";
 
-export const OWNER_ID = "258189484053495809";
+export const OWNER_ID = config.discord.ownerId;
 async function fileSize(file: string) {
   try {
     return `${((await stat(file)).size / 1024 / 1024).toFixed(2)} MiB`;

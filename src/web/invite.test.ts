@@ -10,6 +10,7 @@ test("invite callback separates authorization from asynchronous bot membership",
   const directory = await mkdtemp(path.join(os.tmpdir(), "sashimi-invite-test-"));
   process.env.TOKEN = "test-token";
   process.env.CLIENT_ID = "123456789012345678";
+  process.env.OWNER_ID = "test-owner-id";
   process.env.LIBRARY_PATH = directory;
   process.env.DATABASE_URL = path.join(directory, "library.db");
   process.env.DISCORD_CLIENT_SECRET = "test-secret";
