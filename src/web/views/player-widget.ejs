@@ -1,6 +1,6 @@
 <section class="card dashboard-card p-4 mb-4" aria-labelledby="now-playing-heading">
   <h2 class="h4" id="now-playing-heading">Now Playing</h2>
-  <p id="player-control-status" class="small text-secondary mb-2" role="status" aria-live="polite"></p>
+  <%- include('flash', { id: 'player-control-status', className: 'status-text mb-2' }) %>
   <div id="live-players" aria-live="polite">
     <div class="player-loading placeholder-glow" aria-hidden="true">
       <span class="placeholder player-loading-art"></span>

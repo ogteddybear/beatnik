@@ -1,6 +1,6 @@
 <%- include('layout-start', { title: 'Public stats · Sashimi', nav: 'public' }) %>
-<h1>Public stats</h1>
-<section class="panel page-section" aria-label="Bot statistics"><dl class="metric-grid">
+<h1 class="h2">Public stats</h1>
+<section class="card dashboard-card p-4 my-4" aria-label="Bot statistics"><dl class="metric-grid">
   <div><dt>Total servers</dt><dd><%= servers %></dd></div>
   <div><dt>Tracks played</dt><dd><%= plays %></dd></div>
   <div><dt>Uptime</dt><dd><%= uptime %> <span class="fs-6 fw-normal text-body-secondary">seconds</span></dd></div>

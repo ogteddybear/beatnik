@@ -15,16 +15,16 @@
       <% for (const [key, label] of Object.entries({ plays: 'Plays', requests: 'Requests', storageUsed: 'Storage', skips: 'Skips', stops: 'Stops', commands: 'Commands' })) { %>
         <div class="col">
           <p class="h5 fw-semibold mb-0" data-stat="<%= key %>"><%= guild[key] %></p>
-          <p class="small text-secondary mb-0"><%= label %></p>
+          <p class="small text-body-secondary mb-0"><%= label %></p>
           <% if (key === 'storageUsed') { %>
-            <small class="text-secondary" data-storage-limit>of <%= guild.storageLimit ?? '100 MB' %></small>
+            <small class="text-body-secondary" data-storage-limit>of <%= guild.storageLimit ?? '100 MB' %></small>
             <%- include('storage-progress', { percentage: guild.storagePercentage ?? 0 }) %>
           <% } %>
         </div>
       <% } %>
     </div>
     <% if (isAdmin) { %>
-      <p class="small text-secondary mt-3 mb-0" data-recent>Last 7 days: <%= guild.recent.plays %> plays · <%= guild.recent.adds %> library adds · <%= guild.recent.commands %> commands · <%= guild.recent.errors %> errors</p>
+      <p class="small text-body-secondary mt-3 mb-0" data-recent>Last 7 days: <%= guild.recent.plays %> plays · <%= guild.recent.adds %> library adds · <%= guild.recent.commands %> commands · <%= guild.recent.errors %> errors</p>
       <a class="btn btn-outline-secondary mt-4 align-self-start" href="/admin/guild/<%= encodeURIComponent(guild.id) %>">View server analytics →</a>
     <% } %>
     <a class="btn btn-outline-secondary mt-3 align-self-start" href="/dashboard/guilds/<%= encodeURIComponent(guild.id) %>">Queue &amp; settings →</a>

@@ -17,14 +17,14 @@
         <button class="btn btn-primary" type="submit">Create server playlist</button>
       </form>
       <%- include('flash', { id: 'guild-playlist-status' }) %>
-      <section class="page-section" aria-labelledby="server-playlists-heading">
+      <section class="my-4" aria-labelledby="server-playlists-heading">
         <h2 id="server-playlists-heading" class="h4 mb-3">Server library</h2>
         <ul class="list-group mb-3">
           <% for (const playlist of entries) { %>
             <li class="list-group-item"><a href="<%= base %>/playlists/<%= playlist.int_id %>"><%= playlist.title %></a></li>
           <% } %>
         </ul>
-        <% if (!entries.length) { %><p class="text-secondary">No server playlists on this page.</p><% } %>
+        <% if (!entries.length) { %><p class="text-body-secondary">No server playlists on this page.</p><% } %>
         <nav class="d-flex gap-3 align-items-center" aria-label="Playlist pages">
           <% if (page > 1) { %><a href="?page=<%= page - 1 %>">Previous</a><% } %>
           <span>Page <%= page %></span>
@@ -32,9 +32,9 @@
         </nav>
       </section>
       <% const shared = typeof globalEntries !== 'undefined' ? globalEntries : []; %>
-      <section class="page-section" aria-labelledby="global-playlists-heading">
+      <section class="my-4" aria-labelledby="global-playlists-heading">
         <h2 id="global-playlists-heading" class="h4 mb-2">Shared global playlists</h2>
-        <p class="small text-secondary">Available across all servers. Read-only in the dashboard.</p>
+        <p class="small text-body-secondary">Available across all servers. Read-only in the dashboard.</p>
         <% if (shared.length) { %>
           <ul class="list-group">
             <% for (const playlist of shared) { %>
@@ -45,7 +45,7 @@
             <% } %>
           </ul>
         <% } else { %>
-          <p class="text-secondary mb-0">No shared global playlists available.</p>
+          <p class="text-body-secondary mb-0">No shared global playlists available.</p>
         <% } %>
       </section>
 <%- include('layout-end') %>

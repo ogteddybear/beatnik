@@ -1,6 +1,6 @@
 <%- include('layout-start', { title: 'Servers · Sashimi', nav: 'auth', active: 'servers' }) %>
     <h1 class="h2">Your servers</h1>
-    <section class="panel page-section" aria-label="Cross-server totals">
+    <section class="card dashboard-card p-4 my-4" aria-label="Cross-server totals">
       <dl class="metric-grid">
         <div><dt>Total plays</dt><dd><%= overview.totalPlays %></dd></div>
         <div><dt>Servers</dt><dd><%= guilds.length %></dd></div>

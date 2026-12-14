@@ -10,23 +10,23 @@
     : [],
 }) %>
       <a href="/admin" class="d-inline-block mb-3">← All servers</a>
-      <h1 class="display-6 fw-bold"><%= guildName %></h1>
-      <p class="small text-secondary">Server ID: <span class="mono"><%= guildId %></span></p>
+      <h1 class="h2 fw-bold"><%= guildName %></h1>
+      <p class="small text-body-secondary">Server ID: <span class="mono"><%= guildId %></span></p>
       <%- include('statistics-nav', { tab, baseUrl: '/admin/guild/' + encodeURIComponent(guildId) }) %>
       <% if (tab === 'overview') { %>
       <%- include('statistics', { statisticsUrl: '/api/admin/guilds/' + encodeURIComponent(guildId) + '/statistics' }) %>
       <% } else { %>
       <%- include('flash', { id: 'live-status', className: 'live-status', state: 'loading', text: 'Loading server activity…' }) %>
-      <details class="page-section panel"><summary class="fw-semibold">Storage &amp; historical totals</summary>
+      <details class="card dashboard-card p-4 my-4"><summary class="fw-semibold">Storage &amp; historical totals</summary>
       <section aria-label="Server statistics" class="mt-4">
         <div class="table-responsive">
-          <table class="table table-dark table-striped statistics-table">
+          <table class="table table-striped table-hover align-middle statistics-table">
             <thead><tr><th>Range</th><th>Plays</th><th>Requests</th><th>Library adds</th><th>Skips</th><th>Stops</th><th>Commands</th><th>Errors</th></tr></thead>
             <tbody id="range-stats" class="placeholder-glow" aria-busy="true"><%- include('table-placeholders', { columns: 8 }) %></tbody>
           </table>
         </div>
-        <p id="all-time" class="small text-secondary mt-4 mb-2 placeholder-glow"><span class="placeholder col-10" aria-hidden="true"></span></p>
-        <p id="storage" class="small text-secondary mb-0 placeholder-glow"><span class="placeholder col-8" aria-hidden="true"></span></p>
+        <p id="all-time" class="small text-body-secondary mt-4 mb-2 placeholder-glow"><span class="placeholder col-10" aria-hidden="true"></span></p>
+        <p id="storage" class="small text-body-secondary mb-0 placeholder-glow"><span class="placeholder col-8" aria-hidden="true"></span></p>
         <div class="storage-meter-slot"><div id="storage-meter" hidden><%- include('storage-progress', { percentage: 0 }) %></div></div>
         <% if (isAdmin) { %>
         <form id="quota-settings" class="row g-2 align-items-end mt-3">
@@ -35,8 +35,8 @@
             <input class="form-control" id="max-storage-mb" name="max_storage_mb" type="number" min="0" step="any" required disabled aria-describedby="quota-help" />
           </div>
           <div class="col-12 col-sm-auto"><button class="btn btn-primary" type="submit" disabled>Save quota</button></div>
-          <p class="small text-secondary" id="quota-help">Zero disables caching. Lowering the quota keeps existing audio and does not interrupt playback.</p>
-          <%- include('flash', { id: 'quota-status', className: 'small mb-0' }) %>
+          <p class="small text-body-secondary" id="quota-help">Zero disables caching. Lowering the quota keeps existing audio and does not interrupt playback.</p>
+          <%- include('flash', { id: 'quota-status', className: 'status-text mb-0' }) %>
         </form>
         <% } %>
       </section>

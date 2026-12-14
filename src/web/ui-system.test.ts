@@ -23,7 +23,11 @@ for (const view of ["login", "dashboard", "admin", "guild-detail", "invite-resul
     const { window } = new JSDOM(html);
     assert(window.document.querySelector('link[href="/static/dashboard.css"]'));
     assert(window.document.querySelector('meta[name="viewport"]'));
-    assert(window.document.querySelector("h1"));
+    assert(window.document.querySelector("h1.h2"));
+    assert.equal(
+      window.document.querySelector(".panel, .page-section, .table-dark, .text-secondary"),
+      null,
+    );
     // Dynamic Bootstrap progress widths/heights are the only inline styles.
     assert.equal(window.document.querySelector("[style]:not(.progress):not(.progress-bar)"), null);
     if (["dashboard", "admin", "guild-detail"].includes(view)) {
@@ -32,6 +36,80 @@ for (const view of ["login", "dashboard", "admin", "guild-detail", "invite-resul
     window.close();
   });
 }
+
+test("all dashboard pages use unified layout, headings, cards, tables, and form labels", async () => {
+  const fullViews: [string, Record<string, unknown>][] = [
+    ["login", locals],
+    ["invite-result", locals],
+    ["spotify-result", { ...locals, success: true }],
+    ["tidal-result", { ...locals, success: false }],
+    ["stats", { ...locals, servers: 2, plays: 10, uptime: 120 }],
+    ["dashboard", locals],
+    ["admin", locals],
+    ["admin-statistics", { ...locals, statisticsTab: "events" }],
+    ["guild-detail", locals],
+    [
+      "bot-settings",
+      {
+        ...locals,
+        guildCount: 1,
+        providerIds: ["youtube"],
+        settings: { status: "online", activity: "", providers: { youtube: true } },
+      },
+    ],
+    ["servers", { ...locals, overview: { totalPlays: 0, topTrack: null }, guilds: [] }],
+    [
+      "recap",
+      {
+        ...locals,
+        recap: { plays: 0, topTrack: null, topArtist: null, durationSeconds: 0, measuredPlays: 0 },
+      },
+    ],
+    ["playlists", locals],
+    ["playlist-editor", { ...locals, playlist: { id: "p1", name: "Mix", readOnly: false } }],
+    ["guild-playlists", { ...locals, entries: [], page: 1, hasNext: false, globalEntries: [] }],
+    ["guild-manage", { ...locals, guildIconUrl: null }],
+    [
+      "onboard",
+      {
+        ...locals,
+        settings: {
+          volume: 100,
+          dj_role_id: null,
+          default_text_channel_id: null,
+          autoplay_enabled: false,
+        },
+        roles: [],
+        channels: [],
+      },
+    ],
+  ];
+  for (const [view, viewLocals] of fullViews) {
+    const html = await ejs.renderFile(`src/web/views/${view}.ejs`, viewLocals);
+    const { window } = new JSDOM(html);
+    assert(window.document.querySelector("h1.h2"), `${view}: expected h1.h2`);
+    assert(window.document.querySelector("footer"), `${view}: expected shared footer`);
+    assert.equal(
+      window.document.querySelector(".panel, .page-section, .table-dark, .text-secondary"),
+      null,
+      `${view}: unexpected legacy seam class`,
+    );
+    for (const label of window.document.querySelectorAll("label")) {
+      const valid =
+        label.classList.contains("form-label") ||
+        label.classList.contains("form-check-label") ||
+        label.classList.contains("visually-hidden");
+      assert(valid, `${view}: bare <label> missing Bootstrap label class`);
+    }
+    for (const table of window.document.querySelectorAll("table")) {
+      assert(table.classList.contains("table"), `${view}: table missing .table`);
+      assert(table.classList.contains("table-striped"), `${view}: table missing .table-striped`);
+      assert(table.classList.contains("table-hover"), `${view}: table missing .table-hover`);
+      assert(table.classList.contains("align-middle"), `${view}: table missing .align-middle`);
+    }
+    window.close();
+  }
+});
 
 test("activity has intentional empty, error, and validation feedback", async () => {
   const html = await ejs.renderFile("src/web/views/guild-detail.ejs", locals);

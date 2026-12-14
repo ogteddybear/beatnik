@@ -48,7 +48,7 @@
     if (!player) {
       if (playerStatus) playerStatus.textContent = "Idle";
       const empty = document.createElement("p");
-      empty.className = "text-secondary mb-0";
+      empty.className = "text-body-secondary mb-0";
       empty.textContent = "Nothing is playing right now.";
       playerRoot.replaceChildren(empty);
       return;
@@ -77,7 +77,7 @@
     title.className = "h5 mb-1";
     title.textContent = player.track.title;
     const artist = document.createElement("p");
-    artist.className = "text-secondary mb-0";
+    artist.className = "text-body-secondary mb-0";
     artist.textContent = player.track.artist;
     identity.append(title, artist);
     if (player.isLive && player.liveMetadata?.streamTitle) {
@@ -94,7 +94,7 @@
         return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
       };
       const pos = document.createElement("p");
-      pos.className = "small text-secondary mt-2 mb-1";
+      pos.className = "small text-body-secondary mt-2 mb-1";
       pos.textContent = `${time(player.progressSeconds)} / ${player.track.durationSeconds ? time(player.track.durationSeconds) : "Live"}`;
       const progress = document.createElement("div");
       progress.className = "progress";

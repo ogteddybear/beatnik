@@ -134,12 +134,12 @@
       value.className = "h5 fw-semibold mb-0";
       value.dataset.stat = key;
       const title = document.createElement("p");
-      title.className = "small text-secondary mb-0";
+      title.className = "small text-body-secondary mb-0";
       title.textContent = label;
       item.append(value, title);
       if (key === "storageUsed") {
         const limit = document.createElement("small");
-        limit.className = "text-secondary";
+        limit.className = "text-body-secondary";
         limit.dataset.storageLimit = "";
         const progress = document.createElement("div");
         progress.className = "progress mt-2";
@@ -159,7 +159,7 @@
     card.append(grid);
     if (admin) {
       const recent = document.createElement("p");
-      recent.className = "small text-secondary mt-3 mb-0";
+      recent.className = "small text-body-secondary mt-3 mb-0";
       recent.dataset.recent = "";
       card.append(recent);
       const open = document.createElement("a");
@@ -322,7 +322,7 @@
         guildIdentity.append(guildLink);
         statusText = document.createElement("span");
         statusText.dataset.playerGuildStatus = "";
-        statusText.className = "small text-secondary";
+        statusText.className = "small text-body-secondary";
         guildBar.replaceChildren(guildIdentity, statusText);
         card.prepend(guildBar);
       }
@@ -359,7 +359,7 @@
       title.className = "h5 mb-1";
       title.textContent = state.track.title;
       const artist = document.createElement("p");
-      artist.className = "text-secondary mb-0";
+      artist.className = "text-body-secondary mb-0";
       artist.textContent = state.track.artist;
       identity.append(title, artist);
       if (state.isLive && state.liveMetadata?.streamTitle) {
@@ -380,7 +380,7 @@
         return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
       };
       const position = document.createElement("p");
-      position.className = "small text-secondary mt-2 mb-1";
+      position.className = "small text-body-secondary mt-2 mb-1";
       position.textContent = `${time(state.progressSeconds)} / ${state.track.durationSeconds ? time(state.track.durationSeconds) : "Live"}`;
       const progress = document.createElement("div");
       progress.className = "progress";
@@ -447,7 +447,7 @@
       body.append(save);
       if (state.nextTracks.length) {
         const label = document.createElement("p");
-        label.className = "small text-secondary mt-3 mb-1";
+        label.className = "small text-body-secondary mt-3 mb-1";
         label.textContent = "Up next";
         const upcoming = document.createElement("ol");
         upcoming.className = "small mb-0";
@@ -465,7 +465,7 @@
     }
     if (!activeIds.size) {
       const empty = document.createElement("p");
-      empty.className = "text-secondary mb-0";
+      empty.className = "text-body-secondary mb-0";
       empty.textContent = "Nothing is playing in your servers.";
       root.replaceChildren(empty);
     }
@@ -582,7 +582,7 @@
       const metric = data?.[key];
       const value = panel.querySelector(`[data-infra-value="${key}"]`);
       value.textContent = metric?.text ?? "Unavailable";
-      value.classList.toggle("text-secondary", metric?.percentage == null);
+      value.classList.toggle("text-body-secondary", metric?.percentage == null);
       const meter = panel.querySelector(`[data-infra-meter="${key}"]`);
       meter.hidden = metric?.percentage == null;
       const percent = metric?.percentage ?? 0;
@@ -637,7 +637,7 @@
       if (index === 4) cell.classList.add("event-details");
       if (index === 1 && event.userId) {
         const subtitle = document.createElement("small");
-        subtitle.className = "text-secondary d-block";
+        subtitle.className = "text-body-secondary d-block";
         subtitle.textContent = event.userId;
         cell.append(subtitle);
       }

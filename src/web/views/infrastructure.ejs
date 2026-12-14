@@ -2,7 +2,7 @@
   <h2 class="h4 mb-3" id="infrastructure-heading">System health</h2>
   <div class="row g-4">
     <div class="col-12 col-sm-6 col-xl-3">
-      <h3 class="h6 text-secondary">Uptime</h3>
+      <h3 class="h6 text-body-secondary">Uptime</h3>
       <p class="mb-0" data-infra-uptime><%= infrastructure?.uptime ?? 'Unavailable' %></p>
     </div>
     <% for (const [key, label] of [['memory', 'Process RAM'], ['cpu', 'CPU Load'], ['volume', 'Volume Storage']]) {
@@ -10,8 +10,8 @@
       const percentage = metric?.percentage;
     %>
     <div class="col-12 col-sm-6 col-xl-3">
-      <h3 class="h6 text-secondary"><%= label %></h3>
-      <p class="mb-1 <%= percentage == null ? 'text-secondary' : '' %>" data-infra-value="<%= key %>"><%= metric?.text ?? 'Unavailable' %></p>
+      <h3 class="h6 text-body-secondary"><%= label %></h3>
+      <p class="mb-1 <%= percentage == null ? 'text-body-secondary' : '' %>" data-infra-value="<%= key %>"><%= metric?.text ?? 'Unavailable' %></p>
       <div data-infra-meter="<%= key %>" <%= percentage == null ? 'hidden' : '' %>>
         <div class="progress progress-thin mt-2" role="progressbar" aria-label="<%= label %>"
              aria-valuemin="0" aria-valuemax="100"

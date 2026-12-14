@@ -36,7 +36,7 @@
       }
       if (!playlist.tracks.length) {
         const empty = document.createElement("p");
-        empty.className = "text-secondary";
+        empty.className = "text-body-secondary";
         empty.textContent = "No tracks yet.";
         card.append(empty);
       }

@@ -7,27 +7,33 @@
 }) %>
     <h1 class="h2"><%= guildName %> · Server setup</h1>
     <p class="small text-body-secondary">Volume changes apply immediately. The text channel takes effect next voice session.</p>
-    <form id="onboard-form" class="panel page-section">
+    <form id="onboard-form" class="card dashboard-card p-4 my-4">
       <p id="wizard-progress" class="small text-body-secondary tabular-nums" role="status" aria-live="polite">Step 1 of 4</p>
       <fieldset data-step="0"><legend class="h4">1. Default volume</legend>
-        <label for="setup-volume" class="form-label">Volume: <output id="volume-output"><%= settings.volume %></output>%</label>
-        <input id="setup-volume" class="form-range" type="range" min="0" max="200" step="1" value="<%= settings.volume %>" />
+        <div class="mb-3">
+          <label for="setup-volume" class="form-label">Volume: <output id="volume-output"><%= settings.volume %></output>%</label>
+          <input id="setup-volume" class="form-range" type="range" min="0" max="200" step="1" value="<%= settings.volume %>" />
+        </div>
       </fieldset>
       <fieldset data-step="1" hidden><legend class="h4">2. DJ role</legend>
-        <label for="setup-role" class="form-label">Role allowed to toggle autoplay</label>
-        <select id="setup-role" class="form-select"><option value="">No DJ role</option>
-          <% for (const role of roles) { %><option value="<%= role.id %>" <%= settings.dj_role_id === role.id ? 'selected' : '' %>><%= role.name %></option><% } %>
-        </select>
+        <div class="mb-3">
+          <label for="setup-role" class="form-label">Role allowed to toggle autoplay</label>
+          <select id="setup-role" class="form-select"><option value="">No DJ role</option>
+            <% for (const role of roles) { %><option value="<%= role.id %>" <%= settings.dj_role_id === role.id ? 'selected' : '' %>><%= role.name %></option><% } %>
+          </select>
+        </div>
       </fieldset>
       <fieldset data-step="2" hidden><legend class="h4">3. Now Playing text channel</legend>
-        <label for="setup-channel" class="form-label">Default text channel</label>
-        <select id="setup-channel" class="form-select"><option value="">Use the command's channel</option>
-          <% for (const channel of channels) { %><option value="<%= channel.id %>" <%= settings.default_text_channel_id === channel.id ? 'selected' : '' %>><%= channel.name %></option><% } %>
-        </select>
-        <p class="small text-secondary">Only normal text channels where Sashimi can send messages and embeds are shown.</p>
+        <div class="mb-3">
+          <label for="setup-channel" class="form-label">Default text channel</label>
+          <select id="setup-channel" class="form-select"><option value="">Use the command's channel</option>
+            <% for (const channel of channels) { %><option value="<%= channel.id %>" <%= settings.default_text_channel_id === channel.id ? 'selected' : '' %>><%= channel.name %></option><% } %>
+          </select>
+        </div>
+        <p class="small text-body-secondary">Only normal text channels where Sashimi can send messages and embeds are shown.</p>
       </fieldset>
       <fieldset data-step="3" hidden><legend class="h4">4. Autoplay</legend>
-        <div class="form-check"><input id="setup-autoplay" class="form-check-input" type="checkbox" <%= settings.autoplay_enabled ? 'checked' : '' %> />
+        <div class="form-check mb-3"><input id="setup-autoplay" class="form-check-input" type="checkbox" <%= settings.autoplay_enabled ? 'checked' : '' %> />
           <label for="setup-autoplay" class="form-check-label">Continue with related music when the queue finishes</label></div>
       </fieldset>
       <div class="d-flex flex-wrap justify-content-end gap-2 mt-4">

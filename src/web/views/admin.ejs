@@ -8,7 +8,7 @@
       <header class="admin-header">
         <div>
           <p class="text-primary text-uppercase fw-semibold eyebrow mb-2">Admin</p>
-          <h1 class="display-6 fw-bold mb-0">All bot servers</h1>
+          <h1 class="h2 fw-bold mb-0">All bot servers</h1>
         </div>
         <div class="header-actions"><a class="btn btn-outline-secondary" href="/dashboard">Dashboard</a>
         <a class="btn btn-outline-secondary" href="/admin/statistics">Statistics</a>
@@ -17,7 +17,7 @@
       <%- include('infrastructure', { infrastructure: typeof infrastructure === 'undefined' ? null : infrastructure }) %>
       <%- include('player-widget') %>
       <div class="admin-toolbar">
-        <div><h2 class="h5 mb-1">Server directory</h2><span id="guild-total" class="small text-secondary placeholder-glow"><span class="placeholder px-4" aria-hidden="true">&nbsp;</span></span></div>
+        <div><h2 class="h4 mb-1">Server directory</h2><span id="guild-total" class="small text-body-secondary placeholder-glow"><span class="placeholder px-4" aria-hidden="true">&nbsp;</span></span></div>
         <%- include('flash', { id: 'live-status', className: 'live-status mb-0', state: 'loading', text: 'Loading servers…' }) %>
       </div>
       <section id="guild-list" class="row row-cols-1 row-cols-md-2 row-cols-xxl-3 g-4" aria-label="Bot servers" aria-busy="true" data-initial="loading">

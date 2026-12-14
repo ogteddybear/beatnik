@@ -4,14 +4,14 @@
   active: 'playlists',
   scripts: ['/static/playlists.js'],
 }) %>
-      <h1 class="display-6 fw-bold">Your playlists</h1>
+      <h1 class="h2 fw-bold">Your playlists</h1>
       <p class="small text-body-secondary">Private playlists. Play with <code>/load custom name:</code> in Discord.</p>
       <form id="create-playlist" class="d-flex gap-2 mb-4 responsive-action-form">
         <div class="flex-grow-1 w-100"><label class="form-label" for="playlist-name">Playlist name</label>
         <input id="playlist-name" name="name" class="form-control" maxlength="100" placeholder="Late nights" required /></div>
         <button class="btn btn-primary" type="submit">Create playlist</button>
       </form>
-      <%- include('flash', { id: 'playlist-status', className: 'text-secondary', text: 'Loading playlists…' }) %>
+      <%- include('flash', { id: 'playlist-status', text: 'Loading playlists…' }) %>
       <div id="playlists" class="row g-4"></div>
       <a href="/dashboard" class="d-inline-block mt-4">← Dashboard</a>
 <%- include('layout-end') %>

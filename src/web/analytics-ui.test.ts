@@ -44,7 +44,7 @@ test("activity renders recorded names, muted UID and safe download badges", asyn
     const row = window.document.querySelector('[data-event-id="1"]');
     assert(row);
     assert.match(row.textContent ?? "", /Recorded listener/);
-    assert.equal(row.querySelector("small.text-secondary")?.textContent, "123");
+    assert.equal(row.querySelector("small.text-body-secondary")?.textContent, "123");
     assert.equal(row.querySelector("strong")?.textContent, "<b>Track title</b>");
     assert.equal(row.querySelector("b"), null);
     assert.equal(row.querySelector('[data-kind="download"]')?.textContent, "download");

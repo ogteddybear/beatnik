@@ -14,13 +14,13 @@
       <header class="page-header">
         <div>
           <p class="text-primary text-uppercase fw-semibold eyebrow mb-2">Your dashboard</p>
-          <h1 class="display-6 fw-bold">Welcome back, <%= username %></h1>
+          <h1 class="h2 fw-bold">Welcome back, <%= username %></h1>
         </div>
         <a class="btn btn-primary btn-lg" href="<%= inviteUrl %>">Invite Sashimi</a>
       </header>
       <%- include('flash', { id: 'live-status', className: 'live-status mb-4', state: 'loading', text: 'Loading your servers…' }) %>
       <%- include('player-widget') %>
-      <div class="row">
+      <div class="row g-4 my-2">
         <div class="col-12 col-lg-6"><%- include('spotify-account', { account: typeof spotifyAccount === 'undefined' ? null : spotifyAccount }) %></div>
         <div class="col-12 col-lg-6"><%- include('tidal-account', { account: typeof tidalAccount === 'undefined' ? null : tidalAccount }) %></div>
       </div>
@@ -28,8 +28,8 @@
 
       <section aria-labelledby="servers-heading">
         <div class="d-flex align-items-baseline justify-content-between mb-3">
-          <h2 class="h4 fw-bold" id="servers-heading">Your servers</h2>
-          <span id="guild-total" class="text-secondary placeholder-glow"><span class="placeholder px-4" aria-hidden="true">&nbsp;</span></span>
+          <h2 class="h4" id="servers-heading">Your servers</h2>
+          <span id="guild-total" class="text-body-secondary placeholder-glow"><span class="placeholder px-4" aria-hidden="true">&nbsp;</span></span>
         </div>
         <div id="guild-list" class="row row-cols-1 row-cols-md-2 row-cols-xxl-3 g-4" aria-busy="true" data-initial="loading">
           <%- include('list-placeholders', { guilds, admin: false }) %>
