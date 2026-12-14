@@ -1,9 +1,11 @@
+import { deletePlaylistFromLibrary, updatePlaylistInLibrary } from "@/core/cache/operations";
 import { config } from "@/core/config";
 import { resolveCustomPlaylistTrack, supportedTrackUrl } from "@/core/custom-playlists";
 import { isProviderEnabled } from "@/core/db/bot-settings";
 import { logEvent } from "@/core/db/guild-events";
 import { playlists } from "@/core/db/playlist";
 import { userPlaylists } from "@/core/db/user-playlists";
+import { libraryPlaylistSource, libraryTrackMetadata } from "@/core/event-metadata";
 import { providers } from "@/core/manager";
 import { getValidSpotifyAccessToken } from "@/providers/spotify/tokens";
 import express from "express";
@@ -18,18 +20,48 @@ export function mountGuildPlaylistEditor(app: express.Express, auth: express.Req
     const page = req.query.page === undefined ? 1 : Number(req.query.page);
     if (!Number.isSafeInteger(page) || page < 1 || page > 100_000) return res.sendStatus(400);
     const entries = playlists.all(guildId, paginate + 1, (page - 1) * paginate, false);
+    const globalEntries = playlists.global();
     return res.render("guild-playlists", {
       guildId,
       entries: entries.slice(0, paginate),
+      globalEntries,
       hasNext: entries.length > paginate,
       page,
       ...res.locals.playlistViewer,
     });
   });
+  app.post(
+    "/api/dashboard/guilds/:guildId/playlists",
+    auth,
+    express.json({ limit: "2kb" }),
+    (req, res) => {
+      const guildId = req.params.guildId;
+      if (typeof guildId !== "string") return res.sendStatus(404);
+      const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+      if (!name || name.length > 100) {
+        return res.status(400).json({ error: "Use a playlist name of 1–100 characters." });
+      }
+      const viewer = res.locals.playlistViewer;
+      const playlist = playlists.createEmpty(guildId, name, viewer.username);
+      try {
+        logEvent({
+          guildId,
+          userId: viewer.userId,
+          username: viewer.username,
+          eventType: "library",
+          action: "playlist_edit",
+          metadata: { libraryRecordId: playlist.id, operation: "create" },
+        });
+      } catch {
+        console.error("Unable to record dashboard playlist creation.");
+      }
+      return res.status(201).json({ playlist });
+    },
+  );
   app.get(`${pagePath}/:id`, auth, (req, res) => {
     const guildId = req.params.guildId;
     if (typeof guildId !== "string") return res.sendStatus(404);
-    const playlist = playlists.getEditable(guildId, Number(req.params.id));
+    const playlist = playlists.getView(guildId, Number(req.params.id));
     if (!playlist) return res.sendStatus(404);
     return res.render("playlist-editor", { playlist, guildId, ...res.locals.playlistViewer });
   });
@@ -37,13 +69,17 @@ export function mountGuildPlaylistEditor(app: express.Express, auth: express.Req
   const mutate = express.Router({ mergeParams: true });
   mutate.get("/", (req, res) => {
     const { guildId, id } = req.params as { guildId: string; id: string };
-    const playlist = playlists.getEditable(guildId, Number(id));
+    const playlist = playlists.getView(guildId, Number(id));
     return playlist ? res.json({ playlist }) : res.sendStatus(404);
   });
   mutate.use(express.json({ limit: "100kb" }));
   mutate.use((req, res, next) => {
     const { guildId, id } = req.params as { guildId: string; id: string };
-    if (!playlists.getEditable(guildId, Number(id))) return res.sendStatus(404);
+    const view = playlists.getView(guildId, Number(id));
+    if (!view) return res.sendStatus(404);
+    if (view.readOnly) {
+      return res.status(403).json({ error: "Shared global playlists are read-only." });
+    }
     next();
   });
   function audit(res: express.Response, guildId: string, id: number, operation: string) {
@@ -78,11 +114,74 @@ export function mountGuildPlaylistEditor(app: express.Express, auth: express.Req
     if (!name || name.length > 100) return res.sendStatus(400);
     return save(req, res, { name }, "rename");
   });
-  mutate.delete("/", (req, res) => {
+  mutate.delete("/", async (req, res) => {
     const { guildId, id } = req.params as { guildId: string; id: string };
-    playlists.delete(guildId, Number(id));
-    audit(res, guildId, Number(id), "delete");
+    const playlistId = Number(id);
+    const operation = await deletePlaylistFromLibrary(guildId, playlistId);
+    if (!operation) return res.sendStatus(404);
+    const viewer = res.locals.playlistViewer;
+    try {
+      logEvent({
+        guildId,
+        userId: viewer.userId,
+        username: viewer.username,
+        eventType: "library",
+        action: "remove",
+        metadata: {
+          libraryRecordId: playlistId,
+          ...libraryTrackMetadata(
+            operation.tracks,
+            libraryPlaylistSource(operation.url),
+            operation.providerId,
+          ),
+        },
+      });
+    } catch {
+      console.error("Unable to record library event.");
+    }
     return res.json({ deleted: true });
+  });
+  mutate.post("/refresh", async (req, res) => {
+    const { guildId, id } = req.params as { guildId: string; id: string };
+    const playlistId = Number(id);
+    const current = playlists.getEditable(guildId, playlistId);
+    if (!current) return res.sendStatus(404);
+    if (!current.url.trim() || current.providerId === "custom") {
+      return res.status(400).json({ error: "This playlist has no source URL to refresh." });
+    }
+    const viewer = res.locals.playlistViewer;
+    try {
+      const update = await updatePlaylistInLibrary(guildId, playlistId, undefined, {
+        userId: viewer.userId,
+        username: viewer.username,
+      });
+      if (!update) return res.sendStatus(404);
+      if (update.operation.completed > 0) {
+        try {
+          logEvent({
+            guildId,
+            userId: viewer.userId,
+            username: viewer.username,
+            eventType: "library",
+            action: "update",
+            metadata: {
+              playlistId: update.playlistData.id,
+              count: update.operation.completed,
+            },
+          });
+        } catch {
+          console.error("Unable to record library event.");
+        }
+      }
+      return res.json({
+        playlist: playlists.getEditable(guildId, playlistId),
+        update: update.operation,
+      });
+    } catch (error) {
+      return res.status(502).json({
+        error: error instanceof Error ? error.message : "Could not refresh playlist from source.",
+      });
+    }
   });
   mutate.delete("/tracks/:trackId", (req, res) => {
     return save(req, res, { removeTrackId: Number(req.params.trackId) }, "remove_track");

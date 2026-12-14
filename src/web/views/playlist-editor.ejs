@@ -6,32 +6,68 @@
   <script src="/static/playlist-editor.js" defer></script>
 </head>
 <% const serverPlaylist = typeof guildId !== 'undefined'; %>
-<body data-playlist-id="<%= playlist.id %>"<% if (serverPlaylist) { %> data-guild-id="<%= guildId %>"<% } %>>
+<% const readOnly = Boolean(playlist.readOnly); %>
+<% const hasSourceUrl = Boolean(serverPlaylist && !readOnly && typeof playlist.url === 'string' && playlist.url.trim() && playlist.providerId !== 'custom'); %>
+<body data-playlist-id="<%= playlist.id %>" data-read-only="<%= readOnly ? 'true' : 'false' %>"<% if (serverPlaylist) { %> data-guild-id="<%= guildId %>"<% } %>>
   <%- include('navbar', { active: serverPlaylist ? 'dashboard' : 'playlists' }) %>
   <main class="container page-container">
     <a href="<%= serverPlaylist ? '/dashboard/guilds/' + encodeURIComponent(guildId) + '/playlists' : '/playlists' %>">← <%= serverPlaylist ? 'Server playlists' : 'Playlists' %></a>
-    <h1 class="h2 mt-3"><%= serverPlaylist ? guildName + ' · Server playlist editor' : 'Playlist editor' %></h1>
-    <p id="editor-status" class="status-text" role="status" aria-live="polite">Loading playlist…</p>
-    <button id="editor-refresh" type="button" class="btn btn-outline-secondary mb-3">Refresh playlist</button>
-    <form id="rename-playlist" class="panel page-section"><label for="playlist-name" class="form-label">Name</label>
-      <input id="playlist-name" class="form-control mb-2" maxlength="100" required value="<%= playlist.name %>" />
-      <button class="btn btn-primary">Rename</button></form>
-    <form id="search-tracks" class="panel page-section"><label for="search-query" class="form-label">Search YouTube</label>
-      <input id="search-query" class="form-control mb-2" maxlength="200" required /><button class="btn btn-primary">Search</button>
-      <div id="search-results" class="mt-3"></div></form>
-    <% if (serverPlaylist) { %>
-    <form id="add-track-url" class="panel page-section">
-      <label for="track-url" class="form-label">Track URL</label>
-      <input id="track-url" type="url" class="form-control mb-2" maxlength="2048" required />
-      <button class="btn btn-primary">Add track</button>
-    </form>
-    <button id="delete-server-playlist" type="button" class="btn btn-outline-danger">Delete server playlist</button>
-    <% } else { %>
-    <form id="spotify-import" class="panel page-section"><label for="spotify-playlist" class="form-label">Import linked Spotify playlist (URL or ID)</label>
-      <input id="spotify-playlist" class="form-control mb-2" required maxlength="300" />
-      <p class="small text-secondary">Up to 1000 tracks per playlist. <a href="/auth/spotify">Link Spotify</a></p>
-      <button class="btn btn-primary">Import Spotify playlist</button></form>
+    <h1 class="h2 mt-3"><%= serverPlaylist ? guildName + ' · ' + (readOnly ? 'Shared global playlist' : 'Server playlist editor') : 'Playlist editor' %></h1>
+    <% if (readOnly) { %>
+      <p class="mb-2"><span class="badge text-bg-secondary">Read-only global playlist</span></p>
+      <p class="small text-secondary mb-3"><%= playlist.name %></p>
     <% } %>
-    <section class="panel page-section"><h2 class="h4">Tracks</h2><p class="small text-body-secondary">Drag or use ↑/↓ to reorder.</p><ol id="editor-tracks" class="list-group"></ol></section>
+    <p id="editor-status" class="status-text" role="status" aria-live="polite">Loading playlist…</p>
+    <div class="d-flex flex-wrap gap-2 mb-3">
+      <button id="editor-refresh" type="button" class="btn btn-outline-secondary">Refresh playlist</button>
+      <% if (hasSourceUrl) { %>
+        <button id="refresh-source-playlist" type="button" class="btn btn-outline-secondary">Refresh from source</button>
+      <% } %>
+    </div>
+    <% if (!readOnly) { %>
+      <form id="rename-playlist" class="panel page-section"><label for="playlist-name" class="form-label">Name</label>
+        <input id="playlist-name" class="form-control mb-2" maxlength="100" required value="<%= playlist.name %>" />
+        <button class="btn btn-primary">Rename</button></form>
+      <form id="search-tracks" class="panel page-section"><label for="search-query" class="form-label">Search YouTube</label>
+        <input id="search-query" class="form-control mb-2" maxlength="200" required /><button class="btn btn-primary">Search</button>
+        <div id="search-results" class="mt-3"></div></form>
+      <% if (serverPlaylist) { %>
+        <form id="add-track-url" class="panel page-section">
+          <label for="track-url" class="form-label">Track URL</label>
+          <input id="track-url" type="url" class="form-control mb-2" maxlength="2048" required />
+          <button class="btn btn-primary">Add track</button>
+        </form>
+        <button id="delete-server-playlist" type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#delete-playlist-modal">Delete server playlist</button>
+      <% } else { %>
+        <form id="spotify-import" class="panel page-section"><label for="spotify-playlist" class="form-label">Import linked Spotify playlist (URL or ID)</label>
+          <input id="spotify-playlist" class="form-control mb-2" required maxlength="300" />
+          <p class="small text-secondary">Up to 1000 tracks per playlist. <a href="/auth/spotify">Link Spotify</a></p>
+          <button class="btn btn-primary">Import Spotify playlist</button></form>
+      <% } %>
+    <% } %>
+    <section class="panel page-section">
+      <h2 class="h4">Tracks</h2>
+      <% if (!readOnly) { %><p class="small text-body-secondary">Drag or use ↑/↓ to reorder.</p><% } %>
+      <ol id="editor-tracks" class="list-group"></ol>
+    </section>
   </main>
+  <% if (serverPlaylist && !readOnly) { %>
+    <div id="delete-playlist-modal" class="modal fade" tabindex="-1" aria-labelledby="delete-playlist-modal-title" aria-hidden="true">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2 id="delete-playlist-modal-title" class="modal-title h5">Delete server playlist?</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p class="mb-0">Deleting <strong><%= playlist.name %></strong> will remove the playlist and delete its cached server audio files from storage.</p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button id="confirm-delete-playlist" type="button" class="btn btn-danger">Delete playlist</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  <% } %>
 </body></html>

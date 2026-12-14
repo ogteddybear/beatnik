@@ -79,7 +79,9 @@ export const execute: CommandExecuter = async (interaction) => {
   }
 
   if (subcommand === "all") {
-    const allPlaylists = playlists.all(guildId).filter((playlist) => playlist.guild_id === guildId);
+    const allPlaylists = playlists
+      .all(guildId)
+      .filter((playlist) => playlist.guild_id === guildId && Boolean(playlist.url.trim()));
     playlistIntIds.push(...allPlaylists.map((pl) => pl.int_id));
   }
   await startChannelReply(interaction, `Updating ${playlistIntIds.length} playlist(s)...`);

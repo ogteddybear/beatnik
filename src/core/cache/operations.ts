@@ -204,6 +204,9 @@ export async function updatePlaylistInLibrary(
 ) {
   const existingPlaylistData = playlists.getInfo(guildId, playlistIntId);
   if (existingPlaylistData?.guild_id !== guildId) return;
+  if (!existingPlaylistData.url.trim()) {
+    throw new Error("This playlist has no source URL to refresh.");
+  }
 
   const provider = providers.find((p) => p.id === existingPlaylistData.providerId);
   if (!provider) throw new Error(`No provider found for ${existingPlaylistData.providerId}`);

@@ -1,24 +1,55 @@
 <!doctype html>
 <html lang="en" data-bs-theme="dark">
-  <head><%- include('head', { title: guildName + ' · Server playlists', live: false }) %></head>
-  <body>
+  <head>
+    <%- include('head', { title: guildName + ' · Server playlists', live: false }) %>
+    <script src="/static/guild-playlists.js" defer></script>
+  </head>
+  <body data-guild-id="<%= guildId %>">
     <%- include('navbar', { active: 'dashboard' }) %>
     <main class="container page-container">
       <% const base = '/dashboard/guilds/' + encodeURIComponent(guildId) %>
       <a href="<%= base %>">← Server settings</a>
       <h1 class="h2 mt-3"><%= guildName %> · Server playlists</h1>
       <p class="text-body-secondary">Manage the playlists saved by the bot in this server.</p>
-      <ul class="list-group mb-3">
-        <% for (const playlist of entries) { %>
-          <li class="list-group-item"><a href="<%= base %>/playlists/<%= playlist.int_id %>"><%= playlist.title %></a></li>
+      <form id="create-guild-playlist" class="d-flex gap-2 mb-4 responsive-action-form">
+        <div class="flex-grow-1 w-100">
+          <label class="form-label" for="guild-playlist-name">New server playlist</label>
+          <input id="guild-playlist-name" class="form-control" maxlength="100" placeholder="Server favorites" required />
+        </div>
+        <button class="btn btn-primary" type="submit">Create server playlist</button>
+      </form>
+      <p id="guild-playlist-status" class="status-text" role="status" aria-live="polite"></p>
+      <section class="page-section" aria-labelledby="server-playlists-heading">
+        <h2 id="server-playlists-heading" class="h4 mb-3">Server library</h2>
+        <ul class="list-group mb-3">
+          <% for (const playlist of entries) { %>
+            <li class="list-group-item"><a href="<%= base %>/playlists/<%= playlist.int_id %>"><%= playlist.title %></a></li>
+          <% } %>
+        </ul>
+        <% if (!entries.length) { %><p class="text-secondary">No server playlists on this page.</p><% } %>
+        <nav class="d-flex gap-3 align-items-center" aria-label="Playlist pages">
+          <% if (page > 1) { %><a href="?page=<%= page - 1 %>">Previous</a><% } %>
+          <span>Page <%= page %></span>
+          <% if (hasNext) { %><a href="?page=<%= page + 1 %>">Next</a><% } %>
+        </nav>
+      </section>
+      <% const shared = typeof globalEntries !== 'undefined' ? globalEntries : []; %>
+      <section class="page-section" aria-labelledby="global-playlists-heading">
+        <h2 id="global-playlists-heading" class="h4 mb-2">Shared global playlists</h2>
+        <p class="small text-secondary">Available across all servers. Read-only in the dashboard.</p>
+        <% if (shared.length) { %>
+          <ul class="list-group">
+            <% for (const playlist of shared) { %>
+              <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                <a href="<%= base %>/playlists/<%= playlist.int_id %>"><%= playlist.title %></a>
+                <span class="badge text-bg-secondary">Read-only</span>
+              </li>
+            <% } %>
+          </ul>
+        <% } else { %>
+          <p class="text-secondary mb-0">No shared global playlists available.</p>
         <% } %>
-      </ul>
-      <% if (!entries.length) { %><p>No server playlists on this page.</p><% } %>
-      <nav class="d-flex gap-3 align-items-center" aria-label="Playlist pages">
-        <% if (page > 1) { %><a href="?page=<%= page - 1 %>">Previous</a><% } %>
-        <span>Page <%= page %></span>
-        <% if (hasNext) { %><a href="?page=<%= page + 1 %>">Next</a><% } %>
-      </nav>
+      </section>
     </main>
   </body>
 </html>

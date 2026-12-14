@@ -396,6 +396,192 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
       const renamed = await rename(managedPlaylist.int_id, true);
       assert.equal(renamed.status, 200);
       assert.equal((await renamed.json()).playlist.name, "Renamed by server manager");
+
+      // Bucket D: create empty server playlist, read-only global view, refresh from source, and delete cache cleanup.
+      const createEmpty = (body: unknown) =>
+        originalFetch(`${origin}${guildPlaylistApi}`, {
+          method: "POST",
+          headers: {
+            Cookie: memberCookie,
+            "Content-Type": "application/json",
+            "X-Sashimi-Request": "playlists",
+          },
+          body: JSON.stringify(body),
+        });
+      assert.equal((await createEmpty({ name: "   " })).status, 400);
+      const createdEmptyRes = await createEmpty({ name: "Custom Mix" });
+      assert.equal(createdEmptyRes.status, 201);
+      const createdEmpty = (await createdEmptyRes.json()) as {
+        playlist: { id: number; name: string; url: string; providerId: string };
+      };
+      assert.equal(createdEmpty.playlist.name, "Custom Mix");
+      assert.equal(createdEmpty.playlist.url, "");
+      assert.equal(createdEmpty.playlist.providerId, "custom");
+      const customRefresh = await originalFetch(
+        `${origin}${guildPlaylistApi}/${createdEmpty.playlist.id}/refresh`,
+        {
+          method: "POST",
+          headers: {
+            Cookie: memberCookie,
+            "Content-Type": "application/json",
+            "X-Sashimi-Request": "playlists",
+          },
+          body: "{}",
+        },
+      );
+      assert.equal(customRefresh.status, 400);
+
+      playlists.create("global", {
+        providerId: "youtube",
+        id: "global-list",
+        url: "https://example.com/global",
+        title: "Global Mix",
+        authorName: "Bot",
+        tracks: [
+          {
+            id: "g-track",
+            providerId: "youtube",
+            title: "Global song",
+            url: "https://youtu.be/g-track",
+            channelName: "Artist",
+            thumbnailUrl: "",
+            length: 60,
+            loudness: null,
+            playlistIdx: 0,
+          },
+        ],
+      });
+      const globalPlaylist = playlists.getOwned("global", "global-list", "youtube");
+      assert(globalPlaylist);
+      assert.match(await (await request(guildPlaylistPage, memberCookie)).text(), /Global Mix/);
+      const globalPageHtml = await (
+        await request(`${guildPlaylistPage}/${globalPlaylist.int_id}`, memberCookie)
+      ).text();
+      assert.match(globalPageHtml, /Read-only global playlist/);
+      assert.match(globalPageHtml, /data-read-only="true"/);
+      const globalApiRes = await request(`${guildPlaylistApi}/${globalPlaylist.int_id}`, memberCookie);
+      assert.equal(globalApiRes.status, 200);
+      assert.equal(((await globalApiRes.json()) as { playlist: { readOnly: boolean } }).playlist.readOnly, true);
+      assert.equal((await rename(globalPlaylist.int_id, true)).status, 403);
+      assert.equal(
+        (
+          await originalFetch(`${origin}${guildPlaylistApi}/${globalPlaylist.int_id}`, {
+            method: "DELETE",
+            headers: { Cookie: memberCookie, "X-Sashimi-Request": "playlists" },
+          })
+        ).status,
+        403,
+      );
+
+      // Delete cleans cache files + quota accounting via deletePlaylistFromLibrary.
+      const { existsSync } = await import("node:fs");
+      const { Readable } = await import("node:stream");
+      const { downloadToCache } = await import("../core/cache/disk");
+      const { calculateGuildStorage } = await import("../core/cache/storage");
+      const beforeStorage = await calculateGuildStorage("managed");
+      await downloadToCache("managed", "cached-del-1", Readable.from(["cached-audio-bytes"]));
+      playlists.create("managed", {
+        providerId: "youtube",
+        id: "cached-del-pl",
+        url: "https://example.com/cached-del",
+        title: "Cached Delete",
+        authorName: "Test",
+        tracks: [
+          {
+            id: "cached-del-1",
+            providerId: "youtube",
+            title: "Cached Track",
+            url: "https://youtu.be/cached-del-1",
+            channelName: "Artist",
+            thumbnailUrl: "",
+            length: 30,
+            loudness: null,
+            playlistIdx: 0,
+          },
+        ],
+      });
+      const cachedDeletePl = playlists.getOwned("managed", "cached-del-pl", "youtube");
+      assert(cachedDeletePl);
+      const cachedFilePath = path.join(libraryPath, "managed", "cached-del-1.cache");
+      assert.equal(existsSync(cachedFilePath), true);
+      assert.equal((await calculateGuildStorage("managed")) > beforeStorage, true);
+      const deletedRes = await originalFetch(
+        `${origin}${guildPlaylistApi}/${cachedDeletePl.int_id}`,
+        {
+          method: "DELETE",
+          headers: { Cookie: memberCookie, "X-Sashimi-Request": "playlists" },
+        },
+      );
+      assert.equal(deletedRes.status, 200);
+      assert.equal(existsSync(cachedFilePath), false);
+      assert.equal(await calculateGuildStorage("managed"), beforeStorage);
+      assert.equal(playlists.getEditable("managed", cachedDeletePl.int_id), undefined);
+      const { db: clientDb } = await import("@/core/db/client");
+      assert(
+        clientDb
+          .prepare<[], { id: number }>(
+            "SELECT id FROM GuildEvents WHERE guild_id = 'managed' AND event_type = 'library' AND action = 'remove'",
+          )
+          .get(),
+      );
+
+      // Refresh from source fetches latest tracks and caches them.
+      const { providers } = await import("@/core/manager");
+      const prevProviders = [...providers];
+      providers.length = 0;
+      providers.push({
+        id: "youtube",
+        resolve: async (q) =>
+          q === fixture.url ? { resolvedQuery: fixture.id, type: "playlist" } : null,
+        getTrack: async () => null,
+        getPlaylist: async () => ({
+          id: fixture.id,
+          providerId: "youtube",
+          title: "Managed guild playlist",
+          url: fixture.url,
+          authorName: "Test",
+          tracks: [
+            {
+              id: "refreshed-track-1",
+              providerId: "youtube",
+              title: "Refreshed Song",
+              url: "https://youtu.be/refreshed-track-1",
+              channelName: "Artist",
+              thumbnailUrl: "",
+              length: 45,
+              loudness: null,
+              playlistIdx: 0,
+            },
+          ],
+        }),
+        getStream: async () => Readable.from(["fresh-audio"]),
+      });
+      try {
+        const refreshedRes = await originalFetch(
+          `${origin}${guildPlaylistApi}/${managedPlaylist.int_id}/refresh`,
+          {
+            method: "POST",
+            headers: {
+              Cookie: memberCookie,
+              "Content-Type": "application/json",
+              "X-Sashimi-Request": "playlists",
+            },
+            body: "{}",
+          },
+        );
+        assert.equal(refreshedRes.status, 200);
+        const refreshedBody = (await refreshedRes.json()) as {
+          playlist: { tracks: { id: string }[] };
+          update: { completed: number };
+        };
+        assert.deepEqual(
+          refreshedBody.playlist.tracks.map((t) => t.id),
+          ["refreshed-track-1"],
+        );
+        assert.equal(refreshedBody.update.completed, 1);
+      } finally {
+        providers.splice(0, providers.length, ...prevProviders);
+      }
       assert.equal((await originalFetch(`${origin}/api/admin/search?q=play`)).status, 401);
       assert.equal((await request("/api/admin/search?q=play", memberCookie)).status, 403);
       assert.equal((await request("/api/admin/search?q=", ownerCookie)).status, 400);

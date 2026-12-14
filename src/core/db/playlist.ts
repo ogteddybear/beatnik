@@ -1,5 +1,6 @@
 import type { ProviderPlaylist } from "@/providers";
 
+import { randomUUID } from "node:crypto";
 import { db } from "./client";
 import type { DatabasePlaylist, DatabasePlaylistWithTracks, DatabaseTrack } from "./types";
 
@@ -57,17 +58,59 @@ function getPlaylists(guildId: string, limit = -1, offset = 0, includeGlobal = t
     .all(guildId, includeGlobal ? "global" : guildId, limit, offset);
 }
 
-function getEditablePlaylist(guildId: string, id: number) {
+function getGlobalPlaylists() {
+  return db
+    .prepare<
+      [],
+      Pick<DatabasePlaylist, "int_id" | "title" | "guild_id" | "url" | "providerId">
+    >(
+      "SELECT title, int_id, guild_id, url, providerId FROM Playlist WHERE guild_id = 'global' ORDER BY title COLLATE NOCASE, int_id",
+    )
+    .all();
+}
+
+function getPlaylistView(guildId: string, id: number) {
   const playlist = getPlaylist(guildId, id);
-  if (playlist?.guild_id !== guildId) return;
+  if (!playlist) return;
   const tracks = db.prepare<[number], DatabaseTrack>(
     "SELECT * FROM Track WHERE playlistId = ? ORDER BY playlistIdx, int_id",
   ).all(id);
   return {
     id,
     name: playlist.title,
+    url: playlist.url,
+    providerId: playlist.providerId,
+    readOnly: playlist.guild_id !== guildId,
     tracks: tracks.map((track) => ({ ...track, playlistTrackId: track.int_id })),
   };
+}
+
+function getEditablePlaylist(guildId: string, id: number) {
+  const view = getPlaylistView(guildId, id);
+  if (!view || view.readOnly) return;
+  return view;
+}
+
+function createEmptyPlaylist(guildId: string, name: string, authorName = "") {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 100) throw new Error("Invalid playlist name.");
+  const { lastInsertRowid } = db
+    .prepare<Omit<DatabasePlaylist, "int_id">>(
+      `INSERT INTO Playlist (id, url, title, authorName, lastUpdated, providerId, guild_id)
+       VALUES (@id, @url, @title, @authorName, @lastUpdated, @providerId, @guild_id)`,
+    )
+    .run({
+      id: randomUUID(),
+      url: "",
+      title: trimmed,
+      authorName,
+      lastUpdated: new Date().toISOString(),
+      providerId: "custom",
+      guild_id: guildId,
+    });
+  const created = getEditablePlaylist(guildId, Number(lastInsertRowid));
+  if (!created) throw new Error("Unable to load created playlist.");
+  return created;
 }
 
 type PlaylistEdit =
@@ -215,5 +258,8 @@ export const playlists = {
   all: getPlaylists,
   create: savePlaylist,
   getEditable: getEditablePlaylist,
+  global: getGlobalPlaylists,
+  createEmpty: createEmptyPlaylist,
+  getView: getPlaylistView,
   edit: editPlaylist,
 };

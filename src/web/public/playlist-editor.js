@@ -1,17 +1,22 @@
 (() => {
-  const { guildId, playlistId } = document.body.dataset;
+  const { guildId, playlistId, readOnly: initialReadOnly } = document.body.dataset;
   const serverPlaylists = guildId && `/dashboard/guilds/${encodeURIComponent(guildId)}/playlists`;
   const base = `${serverPlaylists ? `/api${serverPlaylists}` : "/api/playlists"}/${encodeURIComponent(playlistId)}`;
   const status = document.getElementById("editor-status");
   const list = document.getElementById("editor-tracks");
   let playlist;
   let busy = false;
+  const isReadOnly = () => initialReadOnly === "true" || Boolean(playlist?.readOnly);
   async function request(url, method = "GET", body) {
     const response = await fetch(url, {
       method,
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", "X-Sashimi-Request": "playlists" },
-      ...(body ? { body: JSON.stringify(body) } : {}),
+      ...(body !== undefined
+        ? { body: JSON.stringify(body) }
+        : method === "POST"
+          ? { body: "{}" }
+          : {}),
     });
     if (!response.ok) {
       const error = await response.json().catch(() => null);
@@ -30,15 +35,15 @@
     element.addEventListener("click", action);
     return element;
   }
-  async function action(work) {
+  async function action(work, message = "Playlist updated.") {
     if (busy) return;
     busy = true;
     document.querySelectorAll("button").forEach((button) => {
       button.disabled = true;
     });
     try {
-      await work();
-      status.textContent = "Playlist updated.";
+      const result = await work();
+      status.textContent = typeof result === "string" ? result : message;
     } catch (error) {
       status.textContent = error.message;
     } finally {
@@ -51,51 +56,60 @@
   }
   function render() {
     list.replaceChildren();
+    const readOnly = isReadOnly();
     for (const [index, track] of (playlist?.tracks || []).entries()) {
       const row = document.createElement("li");
       row.className = "list-group-item playlist-track-row";
-      const handle = document.createElement("button");
-      handle.type = "button";
-      handle.setAttribute("aria-label", `Drag ${track.title} to reorder; or use the arrow buttons`);
-      handle.className = "playlist-handle";
-      handle.textContent = "⠿";
       const title = document.createElement("span");
       title.className = "playlist-track-title";
       title.textContent = `${index + 1}. ${track.title}`;
-      const controls = document.createElement("div");
-      controls.className = "playlist-track-controls";
-      controls.append(
-        button("↑", () => move(index, index - 1)),
-        button("↓", () => move(index, index + 1)),
-        button("Remove", () =>
-          action(async () => {
-            playlist = (await request(`${base}/tracks/${track.playlistTrackId}`, "DELETE"))
-              .playlist;
-          }),
-        ),
-      );
-      row.append(handle, title, controls);
+      if (readOnly) {
+        row.append(title);
+      } else {
+        const handle = document.createElement("button");
+        handle.type = "button";
+        handle.setAttribute(
+          "aria-label",
+          `Drag ${track.title} to reorder; or use the arrow buttons`,
+        );
+        handle.className = "playlist-handle";
+        handle.textContent = "⠿";
+        const controls = document.createElement("div");
+        controls.className = "playlist-track-controls";
+        controls.append(
+          button("↑", () => move(index, index - 1)),
+          button("↓", () => move(index, index + 1)),
+          button("Remove", () =>
+            action(async () => {
+              playlist = (await request(`${base}/tracks/${track.playlistTrackId}`, "DELETE"))
+                .playlist;
+            }),
+          ),
+        );
+        row.append(handle, title, controls);
+      }
       list.append(row);
     }
   }
   function move(from, to) {
-    if (!playlist || to < 0 || to >= playlist.tracks.length) return;
+    if (isReadOnly() || !playlist || to < 0 || to >= playlist.tracks.length) return;
     void action(async () => {
       const ids = playlist.tracks.map((track) => track.playlistTrackId);
       ids.splice(to, 0, ids.splice(from, 1)[0]);
       playlist = (await request(`${base}/reorder`, "POST", { trackIds: ids })).playlist;
     });
   }
-  if (window.Sortable)
+  if (window.Sortable && initialReadOnly !== "true")
     window.Sortable.create(list, {
       handle: ".playlist-handle",
-      onMove: () => !busy,
+      onMove: () => !busy && !isReadOnly(),
       onEnd: (event) => {
-        if (!busy && event.oldIndex !== event.newIndex) move(event.oldIndex, event.newIndex);
+        if (!busy && !isReadOnly() && event.oldIndex !== event.newIndex)
+          move(event.oldIndex, event.newIndex);
         else render();
       },
     });
-  document.getElementById("rename-playlist").addEventListener("submit", (event) => {
+  document.getElementById("rename-playlist")?.addEventListener("submit", (event) => {
     event.preventDefault();
     void action(async () => {
       playlist = (
@@ -103,7 +117,7 @@
       ).playlist;
     });
   });
-  document.getElementById("search-tracks").addEventListener("submit", (event) => {
+  document.getElementById("search-tracks")?.addEventListener("submit", (event) => {
     event.preventDefault();
     void action(async () => {
       const data = await request(
@@ -142,19 +156,30 @@
       input.value = "";
     });
   });
-  document.getElementById("delete-server-playlist")?.addEventListener("click", () => {
-    if (!window.confirm("Delete this server playlist?")) return;
+  document.getElementById("refresh-source-playlist")?.addEventListener("click", () => {
+    void action(async () => {
+      const result = await request(`${base}/refresh`, "POST");
+      playlist = result.playlist;
+      const completed = result.update?.completed ?? 0;
+      const errors = result.update?.errors ?? 0;
+      return `Refreshed from source (${completed} downloaded, ${errors} errors).`;
+    });
+  });
+  document.getElementById("confirm-delete-playlist")?.addEventListener("click", () => {
+    const modalElement = document.getElementById("delete-playlist-modal");
+    if (modalElement) window.bootstrap?.Modal?.getInstance(modalElement)?.hide();
     void action(async () => {
       await request(base, "DELETE");
-      window.location.assign(serverPlaylists);
+      (window.sashimiNavigate || ((url) => window.location.assign(url)))(serverPlaylists);
     });
   });
   async function load() {
     await action(async () => {
       playlist = (await request(base)).playlist;
-      document.getElementById("playlist-name").value = playlist.name;
+      const nameInput = document.getElementById("playlist-name");
+      if (nameInput) nameInput.value = playlist.name;
     });
   }
-  document.getElementById("editor-refresh").addEventListener("click", () => void load());
+  document.getElementById("editor-refresh")?.addEventListener("click", () => void load());
   void load();
 })();
