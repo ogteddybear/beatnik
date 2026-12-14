@@ -1,9 +1,11 @@
 <section class="card dashboard-card p-4 my-4" aria-labelledby="event-search-heading">
   <h2 id="event-search-heading" class="h4">Event history</h2>
-  <form id="admin-search" class="d-flex gap-2 mb-3 responsive-action-form">
-    <label class="visually-hidden" for="event-search-query">Username, track name or action</label>
-    <input id="event-search-query" class="form-control" type="search" maxlength="200" required placeholder="Username, track name or action…" />
-    <button class="btn btn-primary" type="submit">Search</button>
+  <form id="admin-search" class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-end gap-2 mb-3">
+    <div class="flex-grow-1 w-100">
+      <label class="visually-hidden" for="event-search-query">Username, track name or action</label>
+      <input id="event-search-query" class="form-control" type="search" maxlength="200" required placeholder="Username, track name or action…" />
+    </div>
+    <button class="btn btn-primary flex-shrink-0 text-nowrap" type="submit">Search</button>
   </form>
   <%- include('flash', { id: 'event-search-status', text: 'Search across all servers.' }) %>
   <div class="table-responsive"><table class="table table-striped table-hover align-middle">

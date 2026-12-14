@@ -5,18 +5,18 @@
   active: 'admin',
   bodyData: { dashboard: 'admin' },
 }) %>
-      <header class="admin-header">
+      <header class="page-header d-flex flex-wrap align-items-start align-items-sm-center justify-content-between gap-4">
         <div>
           <p class="text-primary text-uppercase fw-semibold eyebrow mb-2">Admin</p>
           <h1 class="h2 fw-bold mb-0">All bot servers</h1>
         </div>
-        <div class="header-actions"><a class="btn btn-outline-secondary" href="/dashboard">Dashboard</a>
+        <div class="d-flex flex-wrap gap-2 header-actions"><a class="btn btn-outline-secondary" href="/dashboard">Dashboard</a>
         <a class="btn btn-outline-secondary" href="/admin/statistics">Statistics</a>
         <a class="btn btn-outline-secondary" href="/admin/bot">Bot settings</a></div>
       </header>
       <%- include('infrastructure', { infrastructure: typeof infrastructure === 'undefined' ? null : infrastructure }) %>
       <%- include('player-widget') %>
-      <div class="admin-toolbar">
+      <div class="admin-toolbar d-flex flex-wrap align-items-center justify-content-between gap-3 gap-sm-4 py-3 mb-4">
         <div><h2 class="h4 mb-1">Server directory</h2><span id="guild-total" class="small text-body-secondary placeholder-glow"><span class="placeholder px-4" aria-hidden="true">&nbsp;</span></span></div>
         <%- include('flash', { id: 'live-status', className: 'live-status mb-0', state: 'loading', text: 'Loading servers…' }) %>
       </div>

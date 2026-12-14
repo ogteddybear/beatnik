@@ -41,7 +41,8 @@
         card.append(empty);
       }
       const form = document.createElement("form");
-      form.className = "d-flex gap-2 mt-3 responsive-action-form";
+      form.className =
+        "d-flex flex-column flex-sm-row align-items-stretch align-items-sm-end gap-2 mt-3";
       const field = document.createElement("div");
       field.className = "flex-grow-1 w-100";
       const label = document.createElement("label");
@@ -57,7 +58,7 @@
       input.setAttribute("aria-label", `Track URL for ${playlist.name}`);
       const add = document.createElement("button");
       add.type = "submit";
-      add.className = "btn btn-primary";
+      add.className = "btn btn-primary flex-shrink-0 text-nowrap";
       add.textContent = "Add track";
       field.append(label, input);
       form.append(field, add);

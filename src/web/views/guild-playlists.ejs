@@ -9,12 +9,12 @@
       <a href="<%= base %>">← Server settings</a>
       <h1 class="h2 mt-3"><%= guildName %> · Server playlists</h1>
       <p class="text-body-secondary">Manage the playlists saved by the bot in this server.</p>
-      <form id="create-guild-playlist" class="d-flex gap-2 mb-4 responsive-action-form">
+      <form id="create-guild-playlist" class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-end gap-2 mb-4">
         <div class="flex-grow-1 w-100">
           <label class="form-label" for="guild-playlist-name">New server playlist</label>
           <input id="guild-playlist-name" class="form-control" maxlength="100" placeholder="Server favorites" required />
         </div>
-        <button class="btn btn-primary" type="submit">Create server playlist</button>
+        <button class="btn btn-primary flex-shrink-0 text-nowrap" type="submit">Create server playlist</button>
       </form>
       <%- include('flash', { id: 'guild-playlist-status' }) %>
       <section class="my-4" aria-labelledby="server-playlists-heading">

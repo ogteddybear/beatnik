@@ -9,9 +9,9 @@
     ? ['https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js', '/static/statistics.js']
     : ['/static/admin-search.js'],
 }) %>
-      <header class="page-header">
+      <header class="page-header d-flex flex-wrap align-items-start align-items-sm-center justify-content-between gap-4">
         <div><p class="text-primary text-uppercase fw-semibold eyebrow mb-2">Admin</p><h1 class="h2 mb-0">Statistics</h1></div>
-        <div class="header-actions"><a class="btn btn-outline-secondary" href="/admin">Servers</a><a class="btn btn-outline-secondary" href="/api/admin/export/events">Export events</a></div>
+        <div class="d-flex flex-wrap gap-2 header-actions"><a class="btn btn-outline-secondary" href="/admin">Servers</a><a class="btn btn-outline-secondary" href="/api/admin/export/events">Export events</a></div>
       </header>
       <%- include('statistics-nav', { tab, baseUrl: '/admin/statistics' }) %>
       <% if (tab === 'overview') { %>

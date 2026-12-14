@@ -66,11 +66,10 @@ test("shared layouts avoid broken avatars and provide bounded charts and mobile 
   assert.match(css, /--bs-btn-color:\s*var\(--on-primary\)/);
   assert.match(css, /\.statistics-chart-tracks\s*\{\s*height:\s*400px/);
   assert.match(css, /\.playlist-handle[\s\S]*?touch-action:\s*none/);
-  assert.match(css, /\.responsive-action-form\s*\{[\s\S]*?flex-direction:\s*column/);
   const playlists = await ejs.renderFile("src/web/views/playlists.ejs", {
     avatarUrl: "",
     username: "User",
     isAdmin: false,
   });
-  assert.match(playlists, /responsive-action-form/);
+  assert.match(playlists, /flex-column flex-sm-row/);
 });
