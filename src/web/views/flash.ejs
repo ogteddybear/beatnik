@@ -1,0 +1,1 @@
+<p<% if (typeof id === 'string' && id) { %> id="<%= id %>"<% } %> class="<%= typeof className === 'string' && className ? className : 'status-text' %>" role="status" aria-live="polite"<% if (typeof state === 'string' && state) { %> data-state="<%= state %>"<% } %>><%= typeof text === 'string' ? text : '' %></p>

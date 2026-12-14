@@ -1,12 +1,14 @@
-<!doctype html>
-<html lang="en" data-bs-theme="dark">
-  <head>
-    <%- include('head', { title: guildName + ' · Sashimi analytics', live: true }) %>
-  </head>
-   <% const tab = typeof statisticsTab !== 'undefined' && statisticsTab === 'events' ? 'events' : 'overview'; %>
-   <body class="min-vh-100" data-dashboard="detail" data-guild-id="<%= guildId %>" data-statistics-tab="<%= tab %>">
-    <%- include('navbar', { active: 'detail' }) %>
-    <main class="container page-container">
+<% const tab = typeof statisticsTab !== 'undefined' && statisticsTab === 'events' ? 'events' : 'overview'; %>
+<%- include('layout-start', {
+  title: guildName + ' · Sashimi analytics',
+  nav: 'auth',
+  live: true,
+  active: 'detail',
+  bodyData: { dashboard: 'detail', 'guild-id': guildId, 'statistics-tab': tab },
+  scripts: tab === 'overview'
+    ? ['https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js', '/static/statistics.js']
+    : [],
+}) %>
       <a href="/admin" class="d-inline-block mb-3">← All servers</a>
       <h1 class="display-6 fw-bold"><%= guildName %></h1>
       <p class="small text-secondary">Server ID: <span class="mono"><%= guildId %></span></p>
@@ -14,7 +16,7 @@
       <% if (tab === 'overview') { %>
       <%- include('statistics', { statisticsUrl: '/api/admin/guilds/' + encodeURIComponent(guildId) + '/statistics' }) %>
       <% } else { %>
-      <p id="live-status" class="live-status" role="status" aria-live="polite" data-state="loading">Loading server activity…</p>
+      <%- include('flash', { id: 'live-status', className: 'live-status', state: 'loading', text: 'Loading server activity…' }) %>
       <details class="page-section panel"><summary class="fw-semibold">Storage &amp; historical totals</summary>
       <section aria-label="Server statistics" class="mt-4">
         <div class="table-responsive">
@@ -34,13 +36,11 @@
           </div>
           <div class="col-12 col-sm-auto"><button class="btn btn-primary" type="submit" disabled>Save quota</button></div>
           <p class="small text-secondary" id="quota-help">Zero disables caching. Lowering the quota keeps existing audio and does not interrupt playback.</p>
-          <p id="quota-status" role="status" aria-live="polite" class="small mb-0"></p>
+          <%- include('flash', { id: 'quota-status', className: 'small mb-0' }) %>
         </form>
         <% } %>
       </section>
       </details>
-       <%- include('event-activity', { allGuilds: false }) %>
+      <%- include('event-activity', { allGuilds: false }) %>
       <% } %>
-    </main>
-  </body>
-</html>
+<%- include('layout-end') %>

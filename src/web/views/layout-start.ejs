@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+  <head>
+    <%- include('head', {
+      title,
+      live: typeof live !== 'undefined' && Boolean(live),
+      scripts: typeof scripts !== 'undefined' ? scripts : [],
+    }) %>
+  </head>
+  <%
+    const navVariant = typeof nav === 'string' ? nav : 'none';
+    const isCentered = typeof centered !== 'undefined' && Boolean(centered);
+    const bodyClasses = ['d-flex', 'flex-column', 'min-vh-100'];
+    const dataAttrs = typeof bodyData === 'object' && bodyData ? bodyData : {};
+  %>
+  <body class="<%= bodyClasses.join(' ') %>"<% for (const [key, value] of Object.entries(dataAttrs)) { if (value !== undefined && value !== null) { %> data-<%= key %>="<%= String(value) %>"<% } } %>>
+    <% if (navVariant === 'auth') { %>
+      <%- include('navbar', { active: typeof active === 'string' ? active : '' }) %>
+    <% } else if (navVariant === 'public') { %>
+      <%- include('navbar', { navMode: 'public' }) %>
+    <% } %>
+    <main class="container page-container<%= isCentered ? ' my-auto' : ' flex-grow-1' %>">
+      <% if (typeof flash !== 'undefined' && flash) { %><%- include('flash', flash) %><% } %>

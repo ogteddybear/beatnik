@@ -1,21 +1,17 @@
-<!doctype html>
-<html lang="en" data-bs-theme="dark">
-  <head>
-    <%- include('head', { title: 'Sashimi · Bot installation', live: false }) %>
-    <% if (typeof canCheck !== 'undefined' && canCheck) { %><script src="/static/invite-status.js" defer></script><% } %>
-  </head>
-  <body class="d-flex min-vh-100 align-items-center justify-content-center">
-    <main class="container page-container">
+<%- include('layout-start', {
+  title: 'Sashimi · Bot installation',
+  nav: 'none',
+  centered: true,
+  scripts: typeof canCheck !== 'undefined' && canCheck ? ['/static/invite-status.js'] : [],
+}) %>
       <div class="card dashboard-card result-card mx-auto text-center p-4 p-md-5">
         <div class="brand-mark mx-auto mb-4" aria-hidden="true">♫</div>
         <h1 id="invite-title" class="h2 fw-bold mb-3"><%= typeof title === 'string' ? title : 'Adding Sashimi' %></h1>
-        <p id="invite-message" class="text-secondary mb-4" role="status" aria-live="polite"><%= message %></p>
+        <%- include('flash', { id: 'invite-message', className: 'text-secondary mb-4', text: message }) %>
         <% if (typeof canCheck !== 'undefined' && canCheck) { %>
-          <p id="invite-check-status" class="small text-secondary">Checking for confirmation automatically…</p>
+          <%- include('flash', { id: 'invite-check-status', className: 'small text-secondary', text: 'Checking for confirmation automatically…' }) %>
           <button id="invite-check" class="btn btn-outline-secondary mb-3" type="button">Check confirmation</button>
         <% } %>
         <a class="btn btn-primary" href="<%= isAuthenticated ? '/dashboard' : '/' %>"><%= isAuthenticated ? 'View dashboard' : 'Return to Sashimi' %></a>
       </div>
-    </main>
-  </body>
-</html>
+<%- include('layout-end') %>

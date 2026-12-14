@@ -1,23 +1,27 @@
-<!doctype html>
-<html lang="en" data-bs-theme="dark">
-<head>
-  <%- include('head', { title: 'Playlist editor · Sashimi', live: false }) %>
-  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js" defer></script>
-  <script src="/static/playlist-editor.js" defer></script>
-</head>
 <% const serverPlaylist = typeof guildId !== 'undefined'; %>
 <% const readOnly = Boolean(playlist.readOnly); %>
 <% const hasSourceUrl = Boolean(serverPlaylist && !readOnly && typeof playlist.url === 'string' && playlist.url.trim() && playlist.providerId !== 'custom'); %>
-<body data-playlist-id="<%= playlist.id %>" data-read-only="<%= readOnly ? 'true' : 'false' %>"<% if (serverPlaylist) { %> data-guild-id="<%= guildId %>"<% } %>>
-  <%- include('navbar', { active: serverPlaylist ? 'dashboard' : 'playlists' }) %>
-  <main class="container page-container">
+<%- include('layout-start', {
+  title: 'Playlist editor · Sashimi',
+  nav: 'auth',
+  active: serverPlaylist ? 'dashboard' : 'playlists',
+  bodyData: {
+    'playlist-id': playlist.id,
+    'read-only': readOnly ? 'true' : 'false',
+    ...(serverPlaylist ? { 'guild-id': guildId } : {}),
+  },
+  scripts: [
+    'https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js',
+    '/static/playlist-editor.js',
+  ],
+}) %>
     <a href="<%= serverPlaylist ? '/dashboard/guilds/' + encodeURIComponent(guildId) + '/playlists' : '/playlists' %>">← <%= serverPlaylist ? 'Server playlists' : 'Playlists' %></a>
     <h1 class="h2 mt-3"><%= serverPlaylist ? guildName + ' · ' + (readOnly ? 'Shared global playlist' : 'Server playlist editor') : 'Playlist editor' %></h1>
     <% if (readOnly) { %>
       <p class="mb-2"><span class="badge text-bg-secondary">Read-only global playlist</span></p>
       <p class="small text-secondary mb-3"><%= playlist.name %></p>
     <% } %>
-    <p id="editor-status" class="status-text" role="status" aria-live="polite">Loading playlist…</p>
+    <%- include('flash', { id: 'editor-status', text: 'Loading playlist…' }) %>
     <div class="d-flex flex-wrap gap-2 mb-3">
       <button id="editor-refresh" type="button" class="btn btn-outline-secondary">Refresh playlist</button>
       <% if (hasSourceUrl) { %>
@@ -50,7 +54,6 @@
       <% if (!readOnly) { %><p class="small text-body-secondary">Drag or use ↑/↓ to reorder.</p><% } %>
       <ol id="editor-tracks" class="list-group"></ol>
     </section>
-  </main>
   <% if (serverPlaylist && !readOnly) { %>
     <div id="delete-playlist-modal" class="modal fade" tabindex="-1" aria-labelledby="delete-playlist-modal-title" aria-hidden="true">
       <div class="modal-dialog">
@@ -70,4 +73,4 @@
       </div>
     </div>
   <% } %>
-</body></html>
+<%- include('layout-end') %>

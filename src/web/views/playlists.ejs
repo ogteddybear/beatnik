@@ -1,12 +1,9 @@
-<!doctype html>
-<html lang="en" data-bs-theme="dark">
-  <head>
-    <%- include('head', { title: 'Sashimi · Playlists', live: false }) %>
-    <script src="/static/playlists.js" defer></script>
-  </head>
-  <body class="min-vh-100">
-    <%- include('navbar', { active: 'playlists' }) %>
-    <main class="container page-container">
+<%- include('layout-start', {
+  title: 'Sashimi · Playlists',
+  nav: 'auth',
+  active: 'playlists',
+  scripts: ['/static/playlists.js'],
+}) %>
       <h1 class="display-6 fw-bold">Your playlists</h1>
       <p class="small text-body-secondary">Private playlists. Play with <code>/load custom name:</code> in Discord.</p>
       <form id="create-playlist" class="d-flex gap-2 mb-4 responsive-action-form">
@@ -14,9 +11,7 @@
         <input id="playlist-name" name="name" class="form-control" maxlength="100" placeholder="Late nights" required /></div>
         <button class="btn btn-primary" type="submit">Create playlist</button>
       </form>
-      <p id="playlist-status" class="text-secondary" role="status" aria-live="polite">Loading playlists…</p>
+      <%- include('flash', { id: 'playlist-status', className: 'text-secondary', text: 'Loading playlists…' }) %>
       <div id="playlists" class="row g-4"></div>
       <a href="/dashboard" class="d-inline-block mt-4">← Dashboard</a>
-    </main>
-  </body>
-</html>
+<%- include('layout-end') %>

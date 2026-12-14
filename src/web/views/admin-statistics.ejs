@@ -1,10 +1,14 @@
-<!doctype html>
-<html lang="en" data-bs-theme="dark">
-  <% const tab = typeof statisticsTab !== 'undefined' && statisticsTab === 'events' ? 'events' : 'overview'; %>
-  <head><%- include('head', { title: 'Statistics · Sashimi Admin', live: tab === 'events' }) %></head>
-  <body class="min-vh-100"<% if (tab === 'events') { %> data-dashboard="events"<% } %>>
-    <%- include('navbar', { active: 'admin' }) %>
-    <main class="container page-container">
+<% const tab = typeof statisticsTab !== 'undefined' && statisticsTab === 'events' ? 'events' : 'overview'; %>
+<%- include('layout-start', {
+  title: 'Statistics · Sashimi Admin',
+  nav: 'auth',
+  live: tab === 'events',
+  active: 'admin',
+  bodyData: tab === 'events' ? { dashboard: 'events' } : {},
+  scripts: tab === 'overview'
+    ? ['https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js', '/static/statistics.js']
+    : ['/static/admin-search.js'],
+}) %>
       <header class="page-header">
         <div><p class="text-primary text-uppercase fw-semibold eyebrow mb-2">Admin</p><h1 class="display-6 mb-0">Statistics</h1></div>
         <div class="header-actions"><a class="btn btn-outline-secondary" href="/admin">Servers</a><a class="btn btn-outline-secondary" href="/api/admin/export/events">Export events</a></div>
@@ -13,10 +17,8 @@
       <% if (tab === 'overview') { %>
         <%- include('statistics', { statisticsUrl: '/api/admin/statistics' }) %>
       <% } else { %>
-        <p id="live-status" class="live-status" role="status" aria-live="polite" data-state="loading">Loading activity across all servers…</p>
+        <%- include('flash', { id: 'live-status', className: 'live-status', state: 'loading', text: 'Loading activity across all servers…' }) %>
         <%- include('event-activity', { allGuilds: true }) %>
         <%- include('event-search') %>
       <% } %>
-    </main>
-  </body>
-</html>
+<%- include('layout-end') %>

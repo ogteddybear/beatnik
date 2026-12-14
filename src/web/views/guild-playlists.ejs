@@ -1,12 +1,10 @@
-<!doctype html>
-<html lang="en" data-bs-theme="dark">
-  <head>
-    <%- include('head', { title: guildName + ' · Server playlists', live: false }) %>
-    <script src="/static/guild-playlists.js" defer></script>
-  </head>
-  <body data-guild-id="<%= guildId %>">
-    <%- include('navbar', { active: 'dashboard' }) %>
-    <main class="container page-container">
+<%- include('layout-start', {
+  title: guildName + ' · Server playlists',
+  nav: 'auth',
+  active: 'dashboard',
+  bodyData: { 'guild-id': guildId },
+  scripts: ['/static/guild-playlists.js'],
+}) %>
       <% const base = '/dashboard/guilds/' + encodeURIComponent(guildId) %>
       <a href="<%= base %>">← Server settings</a>
       <h1 class="h2 mt-3"><%= guildName %> · Server playlists</h1>
@@ -18,7 +16,7 @@
         </div>
         <button class="btn btn-primary" type="submit">Create server playlist</button>
       </form>
-      <p id="guild-playlist-status" class="status-text" role="status" aria-live="polite"></p>
+      <%- include('flash', { id: 'guild-playlist-status' }) %>
       <section class="page-section" aria-labelledby="server-playlists-heading">
         <h2 id="server-playlists-heading" class="h4 mb-3">Server library</h2>
         <ul class="list-group mb-3">
@@ -50,6 +48,4 @@
           <p class="text-secondary mb-0">No shared global playlists available.</p>
         <% } %>
       </section>
-    </main>
-  </body>
-</html>
+<%- include('layout-end') %>

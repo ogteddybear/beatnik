@@ -1,14 +1,14 @@
-<!doctype html>
-<html lang="en" data-bs-theme="dark">
-  <head>
-    <%- include('head', { title: guildName + ' · Queue & Settings', live: false }) %>
-    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js" defer></script>
-    <script src="/static/live-events.js" defer></script>
-    <script src="/static/guild-manage.js" defer></script>
-  </head>
-  <body class="min-vh-100" data-guild-id="<%= guildId %>">
-    <%- include('navbar', { active: 'dashboard' }) %>
-    <main class="container page-container">
+<%- include('layout-start', {
+  title: guildName + ' · Queue & Settings',
+  nav: 'auth',
+  active: 'dashboard',
+  bodyData: { 'guild-id': guildId },
+  scripts: [
+    'https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js',
+    '/static/live-events.js',
+    '/static/guild-manage.js',
+  ],
+}) %>
       <a href="/dashboard">← Your servers</a>
       <% const hasGuildIcon = typeof guildIconUrl === 'string' && guildIconUrl; %>
       <div class="d-flex align-items-center gap-3 my-4">
@@ -17,7 +17,7 @@
         <% } else { %>
           <div class="guild-icon guild-placeholder" aria-hidden="true"><%= guildName.charAt(0).toUpperCase() || '♫' %></div>
         <% } %>
-        <h1 class="h2 mb-0"><%= guildName %> · Queue & Settings</h1>
+        <h1 class="h2 mb-0"><%= guildName %> · Queue &amp; Settings</h1>
       </div>
       <a class="btn btn-outline-secondary" href="/dashboard/guilds/<%= encodeURIComponent(guildId) %>/playlists">Manage server playlists</a>
       <section class="panel page-section" aria-labelledby="guild-now-playing-heading">
@@ -54,7 +54,7 @@
             <button class="btn btn-primary" type="submit">Save settings</button>
           </fieldset>
         </form>
-        <p id="settings-status" class="status-text" role="status" aria-live="polite">Loading settings…</p>
+        <%- include('flash', { id: 'settings-status', text: 'Loading settings…' }) %>
       </section>
       <section class="panel page-section" aria-labelledby="queue-heading">
         <h2 id="queue-heading" class="h4">Queue</h2>
@@ -64,9 +64,7 @@
           <button id="queue-shuffle" class="btn btn-outline-secondary" type="button" disabled>Shuffle</button>
           <button id="queue-clear" class="btn btn-outline-danger" type="button" disabled>Clear upcoming</button>
         </div>
-        <p id="queue-status" class="status-text" role="status" aria-live="polite">Loading queue…</p>
+        <%- include('flash', { id: 'queue-status', text: 'Loading queue…' }) %>
         <ol id="full-queue" class="list-group"></ol>
       </section>
-    </main>
-  </body>
-</html>
+<%- include('layout-end') %>

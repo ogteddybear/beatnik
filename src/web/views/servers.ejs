@@ -1,9 +1,4 @@
-<!doctype html>
-<html lang="en" data-bs-theme="dark">
-<head><%- include('head', { title: 'Servers · Sashimi', live: false }) %></head>
-<body class="min-vh-100">
-  <%- include('navbar', { active: 'servers' }) %>
-  <main class="container page-container">
+<%- include('layout-start', { title: 'Servers · Sashimi', nav: 'auth', active: 'servers' }) %>
     <h1 class="h2">Your servers</h1>
     <section class="panel page-section" aria-label="Cross-server totals">
       <dl class="metric-grid">
@@ -23,5 +18,4 @@
       <% } %>
       <% if (!guilds.length) { %><div class="col-12"><p class="empty-state mb-0">No servers yet. Invite Sashimi to a server you manage.</p></div><% } %>
     </section>
-  </main>
-</body></html>
+<%- include('layout-end') %>

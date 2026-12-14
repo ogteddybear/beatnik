@@ -1,10 +1,10 @@
-<!doctype html>
-<html lang="en" data-bs-theme="dark">
-<head><%- include('head', { title: guildName + ' · Setup', live: false }) %>
-  <script src="/static/onboard.js" defer></script></head>
-<body data-guild-id="<%= guildId %>">
-  <%- include('navbar', { active: 'dashboard' }) %>
-  <main class="container page-container">
+<%- include('layout-start', {
+  title: guildName + ' · Setup',
+  nav: 'auth',
+  active: 'dashboard',
+  bodyData: { 'guild-id': guildId },
+  scripts: ['/static/onboard.js'],
+}) %>
     <h1 class="h2"><%= guildName %> · Server setup</h1>
     <p class="small text-body-secondary">Volume changes apply immediately. The text channel takes effect next voice session.</p>
     <form id="onboard-form" class="panel page-section">
@@ -36,7 +36,6 @@
         <button id="wizard-save" class="btn btn-primary" type="submit" hidden>Save setup</button>
       </div>
     </form>
-    <p id="wizard-status" class="status-text" role="status" aria-live="polite"></p>
+    <%- include('flash', { id: 'wizard-status' }) %>
     <a href="/dashboard/guilds/<%= encodeURIComponent(guildId) %>">Queue &amp; settings →</a>
-  </main>
-</body></html>
+<%- include('layout-end') %>

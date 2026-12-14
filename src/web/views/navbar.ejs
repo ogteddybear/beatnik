@@ -1,3 +1,14 @@
+<% if (typeof navMode !== 'undefined' && navMode === 'public') { %>
+<nav class="navbar" aria-label="Public navigation">
+  <div class="container">
+    <a class="navbar-brand fw-bold" href="/dashboard"><span class="text-primary" aria-hidden="true">♫</span> Sashimi</a>
+    <div class="header-actions">
+      <button type="button" class="btn btn-outline-secondary" data-theme-toggle>Switch theme</button>
+      <a class="btn btn-outline-secondary" href="/dashboard">Dashboard</a>
+    </div>
+  </div>
+</nav>
+<% } else { %>
 <nav class="navbar navbar-expand-lg" aria-label="Main navigation">
   <div class="container">
     <a href="/dashboard" class="navbar-brand fw-bold"><span class="text-primary" aria-hidden="true">♫</span> Sashimi</a>
@@ -25,3 +36,4 @@
     </div>
   </div>
 </nav>
+<% } %>
