@@ -123,7 +123,7 @@ export class YoutubeProvider implements Provider {
       return audio;
     } catch (err) {
       const ytDlp = err instanceof YtDlpStreamError ? err.message : "Unable to launch yt-dlp";
-      logYouTubeStream(id, `yt-dlp failed; trying SABR: ${ytDlp}`, "WARN");
+      logYouTubeStream(id, `[youtube] sabr-fallback triggered reason=${ytDlp}`, "WARN");
       try {
         const audio = await createSabrStream(this.client, id, DEFAULT_OPTIONS);
         logYouTubeStream(id, "stream via SABR (fallback)");

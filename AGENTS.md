@@ -133,7 +133,7 @@ src/
   - `ffmpeg-static` (`^5.3.0`) for transcoding/inline volume (`StreamType.Arbitrary` / `demuxProbe`).
   - `yt-dlp` (standalone binary) + `deno` (`--js-runtimes deno`) — **primary** YouTube stream path. Both are version-pinned in `Dockerfile` during `deps-builder` (`yt-dlp` release `2026.11.23` → `yt-dlp_linux` / `yt-dlp_linux_aarch64`; `deno` `v2.9.8` → `deno-x86_64-unknown-linux-gnu.zip` / `deno-aarch64-unknown-linux-gnu.zip`) and copied to `/usr/local/bin/` in the distroless `prod` stage.
   - **YouTube health check / canary**: None. Startup (`initProviders`) only calls `createInnertubeClient()` (retrying every 60s on failure); neither `yt-dlp`/`deno` streaming nor SABR fallback is probed at boot, on a schedule, or by `/diagnostics` (`src/core/diagnostics.ts`), and `fly.toml` defines no health check. Stream breakage only surfaces on an actual `YoutubeProvider.getStream()` call.
-  - `youtubei.js` (`^18.3.0`) + `googlevideo` (`^4.1.1`) + `bgutils-js` (`^4.0.3`) + `jsdom` (`^26.1.0`) — SABR WebPO minting fallback for YouTube streaming and primary YouTube metadata/search.
+  - `youtubei.js` (`^18.3.0`) + `googlevideo` (`^4.1.1`) + `bgutils-js` (`^4.0.3`) + `jsdom` (`^26.1.0`) — SABR WebPO minting fallback for YouTube streaming and primary YouTube metadata/search. Fallback entry in `YoutubeProvider.getStream` (`src/providers/youtube/index.ts`) is instrumented with `[youtube] sabr-fallback triggered reason=<...>` via `logYouTubeStream`.
   - `icecast-metadata-js` (`1.2.10`, exact version, unbundled via `tsdown.config.ts` `neverBundle` to preserve LGPL replaceability).
   - `better-sqlite3` (`^12.11.1`) + `bufferutil` + `zlib-sync`.
 
@@ -158,4 +158,4 @@ src/
 
 ## Open Questions
 
-1. `PLAYER_ID` / YouTube SABR fallback: `fly logs --no-tail` only exposes a short recent ring buffer (no 30-day history); confirm whether to proceed with deleting the SABR fallback (`stream.ts`, `minter.ts`, `googlevideo`, `bgutils-js`, `jsdom`, `PLAYER_ID`) while keeping `youtubei.js` for metadata/search.
+1. `PLAYER_ID` / YouTube SABR fallback: removal plan (`stream.ts`, `minter.ts`, `googlevideo`, `bgutils-js`, `jsdom`, `PLAYER_ID`, while keeping `youtubei.js` for metadata/search) is **on hold** pending a week of production traffic checking `[youtube] sabr-fallback triggered` in `fly logs` (entry instrumented in `src/providers/youtube/index.ts`). After a week, run `fly logs -a ogteddybear-beatnik | grep 'sabr-fallback triggered'` to decide on removal.
