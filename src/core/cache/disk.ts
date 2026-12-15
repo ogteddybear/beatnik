@@ -186,6 +186,7 @@ export async function downloadToCache(
   onDownloaded?: () => void,
   eventContext?: CacheEventContext,
   signal?: AbortSignal,
+  onQuotaExceeded?: () => void,
 ) {
   // Keep late provider errors handled until pipeline takes ownership.
   let streamError: Error | undefined;
@@ -270,6 +271,7 @@ export async function downloadToCache(
     if (signal?.aborted || err instanceof DownloadTimeoutError)
       throw new DownloadTimeoutError("cache_write");
     if (err instanceof QuotaExceeded) {
+      onQuotaExceeded?.();
       console.warn(`Storage quota exceeded for guild ${guildId}; skipping cache write for ${id}.`);
       try {
         logEvent({
