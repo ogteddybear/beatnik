@@ -949,7 +949,7 @@ a.server-card-title:hover {
     flex-basis: 100%;
     margin-left: 0;
   }
-  .header-actions {
+  .page-header .header-actions {
     width: 100%;
   }
   .nav-actions .btn {
@@ -958,8 +958,8 @@ a.server-card-title:hover {
   .page-container {
     padding-block: var(--space-8);
   }
-  .server-card,
-  .dashboard-card:not(.auth-card) {
+  .server-card > .card-body,
+  .dashboard-card.p-4:not(.auth-card) {
     padding: var(--space-4) !important;
   }
   .nav-actions {
@@ -976,10 +976,6 @@ a.server-card-title:hover {
   }
   .account-menu {
     margin-left: 0;
-  }
-  .navbar-nav {
-    gap: var(--space-1);
-    padding-top: var(--space-3);
   }
   .account-trigger .nav-username {
     max-width: 7rem;
