@@ -365,6 +365,9 @@ pre,
   padding-inline: clamp(1rem, 2.5vw, 2rem);
   padding-block: var(--space-12);
 }
+.sidebar-expand-lg.layout-fixed .app-main {
+  overflow: visible;
+}
 .page-header {
   margin-bottom: var(--space-8);
 }
