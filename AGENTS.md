@@ -154,7 +154,20 @@ src/
 - **Unused/partially wired config**: `config.youtube.player_id` (`PLAYER_ID`) is accepted in `createInnertubeClient(_config)` but ignored. `README.md` still shows a `node-v22.x` badge while `package.json` requires `>=24.17.0`.
 - **DJ / command permissions**: `dj_role_id` is enforced by `/autoplay` (with `OWNER_ID`/`ManageGuild`) and by `/clear`, `/remove`, `/library-remove queue`, and `/volume` when set (falling back to same VC when unset); `/skip`, `/stop`, and `/shuffle` require the same VC as the bot.
 - **Known test flake**: `src/discord/commands/library/add/command.test.ts` (`/add returns a clean timeout when scdl.downloadTrack never resolves`) races a `1000ms` timeout (`Promise.race`) while processing 11 sequential tracks and can occasionally fail (`'hung' !== 'returned'`) under heavy parallel test-runner load.
+- **SortableJS drag autoscroll under AdminLTE (`src/web/public/dashboard.css`)**: `.sidebar-expand-lg.layout-fixed .app-main` is overridden to `overflow: visible` so desktop viewport scrolling isn't blocked by AdminLTE's `overflow: auto`. JSDOM verifies the computed `overflow: visible` cascade across ancestors, but live pointer-drag autoscroll with CDN `Sortable@1.15.6` on long `#full-queue` / `#editor-tracks` lists cannot be proven in JSDOM and needs a browser verification pass before the next deploy.
 - **Uncommitted working tree state**: At recon time, the workspace has uncommitted edits around guild playlist ownership (`README.md`, `src/core/db/playlist.ts`, `src/web/playlist-editor.ts`, `src/web/server.ts`, etc.).
+
+### Post-AdminLTE Migration — Real Browser Verification Checklist
+
+Items JSDOM cannot prove and that need a quick live-browser check post-deploy:
+
+- Sidebar collapse toggle on both desktop (`>=992px`) and mobile (`<992px`) across authenticated routes.
+- SortableJS (`Sortable@1.15.6`) live pointer-drag autoscroll on long `#full-queue` (`/dashboard/guilds/:guildId`) and `#editor-tracks` (`/playlists/:id`, `/dashboard/guilds/:id/playlists/:id`) lists.
+- Chart.js pixel rendering and responsive resize on `/dashboard`, `/admin/statistics`, and `/admin/guild/:id`.
+- Light-mode visual contrast on sidebar (`.app-sidebar.bg-body-secondary`), Chart.js canvas/legend, and tables.
+- Mobile (`<576px`) `/stats` public navbar spacing after scoping `.page-header .header-actions` and mobile `<576px` card padding on `/dashboard`, `/servers`, `/recap`, `/playlists`, and `/dashboard/guilds/:id`.
+- Bootstrap 5 delete-playlist modal backdrop/focus handling on `/dashboard/guilds/:id/playlists/:id`.
+- Webfont loading (`bootstrap-icons.woff2` served from `/static/vendor/bootstrap-icons/fonts/`) in the distroless Fly image.
 
 ## Open Questions
 

@@ -1,0 +1,66 @@
+<aside class="app-sidebar bg-body-secondary shadow">
+  <div class="sidebar-brand">
+    <a href="/dashboard" class="brand-link">
+      <span class="brand-image text-primary fw-bold" aria-hidden="true">♫</span>
+      <span class="brand-text fw-semibold">Sashimi</span>
+    </a>
+  </div>
+  <div class="sidebar-wrapper">
+    <nav aria-label="Sidebar navigation">
+      <ul class="nav sidebar-menu flex-column" data-lte-toggle="treeview" role="navigation" aria-label="Dashboard sections">
+        <li class="nav-header">LISTENING</li>
+        <li class="nav-item">
+          <a href="/dashboard" class="nav-link <%= active === 'dashboard' ? 'active' : '' %>" <%- active === 'dashboard' ? 'aria-current="page"' : '' %>>
+            <i class="nav-icon bi bi-speedometer2" aria-hidden="true"></i>
+            <p>Dashboard</p>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="/servers" class="nav-link <%= ['servers', 'detail'].includes(active) ? 'active' : '' %>" <%- ['servers', 'detail'].includes(active) ? 'aria-current="page"' : '' %>>
+            <i class="nav-icon bi bi-hdd-stack" aria-hidden="true"></i>
+            <p>Servers</p>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="/playlists" class="nav-link <%= active === 'playlists' ? 'active' : '' %>" <%- active === 'playlists' ? 'aria-current="page"' : '' %>>
+            <i class="nav-icon bi bi-music-note-list" aria-hidden="true"></i>
+            <p>Playlists</p>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="/recap" class="nav-link <%= active === 'recap' ? 'active' : '' %>" <%- active === 'recap' ? 'aria-current="page"' : '' %>>
+            <i class="nav-icon bi bi-bar-chart-line" aria-hidden="true"></i>
+            <p>Recap</p>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="/stats" class="nav-link <%= active === 'stats' ? 'active' : '' %>" <%- active === 'stats' ? 'aria-current="page"' : '' %>>
+            <i class="nav-icon bi bi-graph-up" aria-hidden="true"></i>
+            <p>Stats</p>
+          </a>
+        </li>
+        <% if (typeof isAdmin !== 'undefined' && isAdmin) { %>
+        <li class="nav-header">ADMIN</li>
+        <li class="nav-item">
+          <a href="/admin" class="nav-link <%= active === 'admin' ? 'active' : '' %>" <%- active === 'admin' ? 'aria-current="page"' : '' %>>
+            <i class="nav-icon bi bi-shield-lock" aria-hidden="true"></i>
+            <p>All servers</p>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="/admin/statistics" class="nav-link">
+            <i class="nav-icon bi bi-activity" aria-hidden="true"></i>
+            <p>Statistics</p>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="/admin/bot" class="nav-link">
+            <i class="nav-icon bi bi-sliders" aria-hidden="true"></i>
+            <p>Bot settings</p>
+          </a>
+        </li>
+        <% } %>
+      </ul>
+    </nav>
+  </div>
+</aside>

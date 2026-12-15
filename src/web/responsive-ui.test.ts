@@ -68,7 +68,11 @@ test("shared layouts avoid broken avatars and provide bounded charts and mobile 
   assert.match(css, /\.playlist-handle[\s\S]*?touch-action:\s*none/);
   assert.match(css, /\.page-header\s*>\s*div:first-child\s*\{[\s\S]*?flex:\s*1 1 24rem/);
   assert.doesNotMatch(css, /\.page-header\s*>\s*div\s*\{/);
-  assert.match(css, /@media\s*\(max-width:\s*575\.98px\)[\s\S]*?\.header-actions\s*\{[\s\S]*?width:\s*100%/);
+  assert.match(css, /\.sidebar-expand-lg\.layout-fixed\s+\.app-main\s*\{\s*overflow:\s*visible\s*;?\s*\}/);
+  assert.doesNotMatch(css, /\.navbar-toggler|\.navbar-collapse|\.input-group-text/);
+  assert.match(css, /@media\s*\(max-width:\s*575\.98px\)[\s\S]*?\.page-header\s+\.header-actions\s*\{[\s\S]*?width:\s*100%/);
+  assert.doesNotMatch(css, /@media\s*\(max-width:\s*575\.98px\)[\s\S]*?\n\s*\.header-actions\s*\{/);
+  assert.doesNotMatch(css, /@media\s*\(max-width:\s*991\.98px\)[\s\S]*?\.navbar-nav\s*\{/);
   for (const [view, viewLocals] of [
     ["admin", { avatarUrl: "", username: "User", isAdmin: true, guilds: [] }],
     [

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-bs-theme="dark">
+<html lang="en" data-bs-theme="dark" data-lte-color-mode="off">
   <head>
     <%- include('head', {
       title,
@@ -9,15 +9,29 @@
   </head>
   <%
     const navVariant = typeof nav === 'string' ? nav : 'none';
-    const isCentered = typeof centered !== 'undefined' && Boolean(centered);
-    const bodyClasses = ['d-flex', 'flex-column', 'min-vh-100'];
     const dataAttrs = typeof bodyData === 'object' && bodyData ? bodyData : {};
+    const bodyClass =
+      navVariant === 'auth'
+        ? 'layout-fixed sidebar-expand-lg bg-body-tertiary'
+        : navVariant === 'public'
+          ? 'bg-body-tertiary'
+          : 'bg-body-secondary';
   %>
-  <body class="<%= bodyClasses.join(' ') %>"<% for (const [key, value] of Object.entries(dataAttrs)) { if (value !== undefined && value !== null) { %> data-<%= key %>="<%= String(value) %>"<% } } %>>
-    <% if (navVariant === 'auth') { %>
-      <%- include('navbar', { active: typeof active === 'string' ? active : '' }) %>
-    <% } else if (navVariant === 'public') { %>
-      <%- include('navbar', { navMode: 'public' }) %>
+  <body class="<%= bodyClass %>"<% for (const [key, value] of Object.entries(dataAttrs)) { if (value !== undefined && value !== null) { %> data-<%= key %>="<%= String(value) %>"<% } } %>>
+    <% if (navVariant === 'none') { %>
+    <div class="login-page bg-body-secondary">
+      <main class="login-box w-100 px-3 my-auto">
+        <div class="w-100">
+          <% if (typeof flash !== 'undefined' && flash) { %><%- include('flash', flash) %><% } %>
+    <% } else { %>
+    <div class="app-wrapper">
+      <% if (navVariant === 'auth') { %>
+        <%- include('navbar', { active: typeof active === 'string' ? active : '' }) %>
+        <%- include('sidebar', { active: typeof active === 'string' ? active : '' }) %>
+      <% } else { %>
+        <%- include('navbar', { navMode: 'public' }) %>
+      <% } %>
+      <main class="app-main">
+        <div class="app-content container page-container">
+          <% if (typeof flash !== 'undefined' && flash) { %><%- include('flash', flash) %><% } %>
     <% } %>
-    <main class="container page-container<%= isCentered ? ' my-auto' : ' flex-grow-1' %>">
-      <% if (typeof flash !== 'undefined' && flash) { %><%- include('flash', flash) %><% } %>

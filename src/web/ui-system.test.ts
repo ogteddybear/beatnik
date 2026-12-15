@@ -1,7 +1,8 @@
 import ejs from "ejs";
 import { JSDOM } from "jsdom";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
 
 const locals = {
@@ -84,9 +85,87 @@ test("all dashboard pages use unified layout, headings, cards, tables, and form 
       },
     ],
   ];
+  const viewFiles = (await readdir("src/web/views")).filter((file) => file.endsWith(".ejs"));
+  for (const file of viewFiles) {
+    const source = await readFile(path.join("src/web/views", file), "utf8");
+    if (file !== "layout-start.ejs" && file !== "layout-end.ejs") {
+      assert.doesNotMatch(
+        source,
+        /<!doctype|<html\b|<body\b|<\/body>/i,
+        `${file}: document shell tags belong only in layout-start/layout-end`,
+      );
+    }
+    if (file !== "head.ejs") {
+      assert.doesNotMatch(source, /<script\b/i, `${file}: scripts belong in head.ejs scripts slot`);
+    } else {
+      assert.doesNotMatch(
+        source,
+        /<script(?![^>]*\bsrc=)[^>]*>/i,
+        "head.ejs: inline <script> blocks are disallowed",
+      );
+    }
+  }
+  const noNavViews = new Set(["login", "invite-result", "spotify-result", "tidal-result"]);
   for (const [view, viewLocals] of fullViews) {
+    const template = await readFile(`src/web/views/${view}.ejs`, "utf8");
+    assert.match(template, /include\(['"]layout-start['"]/);
+    assert.match(template, /include\(['"]layout-end['"]\)/);
     const html = await ejs.renderFile(`src/web/views/${view}.ejs`, viewLocals);
     const { window } = new JSDOM(html);
+    assert.equal(
+      window.document.documentElement.getAttribute("data-lte-color-mode"),
+      "off",
+      `${view}: expected data-lte-color-mode="off"`,
+    );
+    assert(
+      window.document.querySelector(
+        'link[rel="stylesheet"][href="/static/vendor/adminlte/css/adminlte.min.css"]',
+      ),
+      `${view}: expected self-hosted adminlte.min.css`,
+    );
+    assert.equal(
+      window.document.querySelector('link[href*="bootstrap.min.css"]'),
+      null,
+      `${view}: must not load separate bootstrap.min.css`,
+    );
+    if (noNavViews.has(view)) {
+      assert(window.document.querySelector(".login-page"), `${view}: expected .login-page`);
+      assert.equal(
+        window.document.querySelector(".app-wrapper"),
+        null,
+        `${view}: unexpected .app-wrapper on no-nav page`,
+      );
+      assert.equal(
+        window.document.querySelector(".app-sidebar"),
+        null,
+        `${view}: unexpected .app-sidebar on no-nav page`,
+      );
+      assert.equal(
+        window.document.querySelector(".app-header"),
+        null,
+        `${view}: unexpected .app-header on no-nav page`,
+      );
+    } else if (view === "stats") {
+      assert(window.document.querySelector(".app-wrapper"), `${view}: expected .app-wrapper`);
+      assert(window.document.querySelector(".app-header"), `${view}: expected .app-header`);
+      assert.equal(
+        window.document.querySelector(".app-sidebar"),
+        null,
+        `${view}: unexpected .app-sidebar on public stats`,
+      );
+    } else {
+      assert(window.document.querySelector(".app-wrapper"), `${view}: expected .app-wrapper`);
+      assert(window.document.querySelector(".app-header"), `${view}: expected .app-header`);
+      assert(window.document.querySelector(".app-sidebar"), `${view}: expected .app-sidebar`);
+      assert(
+        window.document.body.classList.contains("layout-fixed"),
+        `${view}: expected body.layout-fixed`,
+      );
+      assert(
+        window.document.body.classList.contains("sidebar-expand-lg"),
+        `${view}: expected body.sidebar-expand-lg`,
+      );
+    }
     assert(window.document.querySelector("h1.h2"), `${view}: expected h1.h2`);
     assert(window.document.querySelector("footer"), `${view}: expected shared footer`);
     assert.equal(

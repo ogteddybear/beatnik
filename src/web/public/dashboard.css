@@ -365,6 +365,16 @@ pre,
   padding-inline: clamp(1rem, 2.5vw, 2rem);
   padding-block: var(--space-12);
 }
+.sidebar-expand-lg.layout-fixed .app-main {
+  overflow: visible;
+}
+/*
+ * Keep .page-header (+ .header-actions mobile rule) instead of migrating to
+ * AdminLTE's .app-content-header: only 3 views use it (dashboard, admin,
+ * admin-statistics), hoisting it out of .app-content would add a layout-start
+ * slot for minimal CSS savings, and > div:first-child intentionally keeps
+ * action buttons right-aligned next to the title block.
+ */
 .page-header {
   margin-bottom: var(--space-8);
 }
@@ -376,11 +386,6 @@ pre,
   background: var(--surface-section);
   border-bottom: var(--border-soft);
   padding-block: var(--space-4);
-}
-.navbar > .container {
-  gap: var(--space-3);
-  max-width: 1440px;
-  padding-inline: clamp(1rem, 2.5vw, 2rem);
 }
 .navbar-brand {
   margin-right: var(--space-4);
@@ -395,14 +400,6 @@ pre,
 .navbar .nav-link[aria-current="page"] {
   color: var(--accent);
   background: var(--surface-hover);
-}
-.navbar-toggler {
-  color: var(--text-primary);
-  border-color: var(--bs-border-color-translucent);
-  min-height: 44px;
-}
-.navbar-toggler:focus {
-  box-shadow: 0 0 0 0.2rem var(--bs-focus-ring-color);
 }
 .account-menu {
   margin-left: auto;
@@ -647,11 +644,6 @@ pre,
 .form-range::-moz-range-track {
   background: var(--surface-hover);
 }
-.input-group-text {
-  color: var(--text-secondary);
-  background: var(--surface-section);
-  border-color: var(--border-color);
-}
 .list-group {
   --bs-list-group-color: var(--text-primary);
   --bs-list-group-bg: var(--surface-raised);
@@ -835,6 +827,7 @@ a.server-card-title:hover {
 .guild-placeholder {
   font-size: var(--text-xl);
 }
+/* Used only by admin.ejs to frame the server directory summary bar. */
 .admin-toolbar {
   border-block: var(--border-soft);
 }
@@ -956,7 +949,7 @@ a.server-card-title:hover {
     flex-basis: 100%;
     margin-left: 0;
   }
-  .header-actions {
+  .page-header .header-actions {
     width: 100%;
   }
   .nav-actions .btn {
@@ -965,8 +958,8 @@ a.server-card-title:hover {
   .page-container {
     padding-block: var(--space-8);
   }
-  .server-card,
-  .dashboard-card:not(.auth-card) {
+  .server-card > .card-body,
+  .dashboard-card.p-4:not(.auth-card) {
     padding: var(--space-4) !important;
   }
   .nav-actions {
@@ -978,25 +971,11 @@ a.server-card-title:hover {
   }
 }
 @media (max-width: 991.98px) {
-  .navbar > .container {
-    flex-wrap: wrap;
-  }
   .navbar-brand {
     margin-right: 0;
   }
-  .navbar-toggler {
-    margin-left: auto;
-  }
   .account-menu {
     margin-left: 0;
-  }
-  .navbar-collapse {
-    order: 4;
-    flex-basis: 100%;
-  }
-  .navbar-nav {
-    gap: var(--space-1);
-    padding-top: var(--space-3);
   }
   .account-trigger .nav-username {
     max-width: 7rem;
@@ -1011,7 +990,12 @@ a.server-card-title:hover {
     scroll-behavior: auto !important;
   }
 }
-/* Chart.js needs a positioned parent with an explicit responsive height. */
+/*
+ * Chart.js needs a positioned parent with an explicit responsive height. Keep
+ * statistics.ejs on .dashboard-card / .statistics-* (including .statistics-kpi
+ * and Daily activity) rather than mixing AdminLTE .info-box/.card-outline
+ * chrome into the analytics section, preserving Chart.js resize & theme recolor.
+ */
 .statistics-chart {
   position: relative;
   height: 320px;

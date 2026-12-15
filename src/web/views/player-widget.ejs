@@ -1,10 +1,14 @@
-<section class="card dashboard-card p-4 mb-4" aria-labelledby="now-playing-heading">
-  <h2 class="h4" id="now-playing-heading">Now Playing</h2>
-  <%- include('flash', { id: 'player-control-status', className: 'status-text mb-2' }) %>
-  <div id="live-players" aria-live="polite">
-    <div class="player-loading placeholder-glow" aria-hidden="true">
-      <span class="placeholder player-loading-art"></span>
-      <div class="player-loading-content"><span class="placeholder col-7 mb-2"></span><br /><span class="placeholder col-5 mb-3"></span><br /><span class="placeholder col-3 py-3 rounded"></span></div>
+<section class="card card-outline card-primary dashboard-card mb-4" aria-labelledby="now-playing-heading">
+  <div class="card-header">
+    <h2 class="card-title h4 mb-0" id="now-playing-heading"><i class="bi bi-music-note-beamed me-2" aria-hidden="true"></i>Now Playing</h2>
+  </div>
+  <div class="card-body">
+    <%- include('flash', { id: 'player-control-status', className: 'status-text mb-2' }) %>
+    <div id="live-players" aria-live="polite">
+      <div class="player-loading placeholder-glow" aria-hidden="true">
+        <span class="placeholder player-loading-art"></span>
+        <div class="player-loading-content"><span class="placeholder col-7 mb-2"></span><br /><span class="placeholder col-5 mb-3"></span><br /><span class="placeholder col-3 py-3 rounded"></span></div>
+      </div>
     </div>
   </div>
 </section>

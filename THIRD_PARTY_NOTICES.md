@@ -23,5 +23,15 @@ it into the application. These libraries remain replaceable and unmodified.
 
 License text: https://www.gnu.org/licenses/lgpl-3.0.html
 
+## Web UI vendor assets
+
+The web dashboard self-hosts these MIT-licensed frontend libraries from `node_modules`:
+
+| Package | Version | Copyright | License |
+| --- | --- | --- | --- |
+| admin-lte | 4.10.5 | Colorlib | MIT |
+| bootstrap | 5.3.9 | The Bootstrap Authors | MIT |
+| bootstrap-icons | 1.13.2 | The Bootstrap Authors | MIT |
+
 This notice does not change the application's own license. Other dependencies
 retain their respective licenses and notices.

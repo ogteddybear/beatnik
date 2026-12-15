@@ -80,7 +80,11 @@ for (const view of ["admin", "dashboard", "guild-detail"]) {
       };
       try {
         assert(window.document.querySelector(".placeholder-glow .placeholder"));
-        assert(window.document.querySelector('link[href*="bootstrap@5.3.3"]'));
+        assert(
+          window.document.querySelector(
+            'link[href="/static/vendor/adminlte/css/adminlte.min.css"]',
+          ),
+        );
         assert(window.document.querySelector("[data-skeleton]"));
         window.eval(await readFile("src/web/public/dashboard-live.js", "utf8"));
         await flush();

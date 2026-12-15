@@ -1,5 +1,8 @@
-<section aria-labelledby="activity-heading" class="card dashboard-card p-4 my-4">
-  <h2 id="activity-heading" class="h4 mb-4"><%= allGuilds ? 'Live events · All servers' : 'Event history' %></h2>
+<section aria-labelledby="activity-heading" class="card card-outline card-primary dashboard-card my-4">
+  <div class="card-header">
+    <h2 id="activity-heading" class="card-title h4 mb-0"><i class="bi bi-clock-history me-2" aria-hidden="true"></i><%= allGuilds ? 'Live events · All servers' : 'Event history' %></h2>
+  </div>
+  <div class="card-body">
   <form id="activity-filters" class="row g-3 align-items-end mb-4" aria-describedby="filter-help">
     <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
       <label class="form-label" for="range">Range</label>
@@ -45,4 +48,5 @@
     </table>
   </div>
   <button id="load-older" class="btn btn-outline-secondary mt-4" type="button" hidden>Load older activity</button>
+  </div>
 </section>

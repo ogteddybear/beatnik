@@ -26,6 +26,7 @@ import express from "express";
 import session from "express-session";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
 import passport from "passport";
@@ -316,6 +317,22 @@ export function createWebServer(
       );
     });
   app.get("/favicon.ico", (_req, res) => res.redirect(302, "/static/icon.svg"));
+  const requireFromHere = createRequire(import.meta.url);
+  const resolvePkgDir = (pkg: string, subdir: string) =>
+    path.join(path.dirname(requireFromHere.resolve(`${pkg}/package.json`)), subdir);
+  const vendorStaticOptions = { maxAge: "1d" };
+  app.use(
+    "/static/vendor/adminlte",
+    express.static(resolvePkgDir("admin-lte", "dist"), vendorStaticOptions),
+  );
+  app.use(
+    "/static/vendor/bootstrap",
+    express.static(resolvePkgDir("bootstrap", "dist"), vendorStaticOptions),
+  );
+  app.use(
+    "/static/vendor/bootstrap-icons",
+    express.static(resolvePkgDir("bootstrap-icons", "font"), vendorStaticOptions),
+  );
   app.use(
     "/static",
     express.static(path.join(process.cwd(), "src", "web", "public"), {

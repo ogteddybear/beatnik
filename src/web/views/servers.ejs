@@ -1,19 +1,48 @@
 <%- include('layout-start', { title: 'Servers · Sashimi', nav: 'auth', active: 'servers' }) %>
-    <h1 class="h2">Your servers</h1>
-    <section class="card dashboard-card p-4 my-4" aria-label="Cross-server totals">
-      <dl class="metric-grid">
-        <div><dt>Total plays</dt><dd><%= overview.totalPlays %></dd></div>
-        <div><dt>Servers</dt><dd><%= guilds.length %></dd></div>
-        <div><dt>Top requested track</dt><dd class="fs-6"><%= overview.topTrack?.title ?? 'No requests yet' %></dd></div>
-      </dl>
+    <h1 class="h2 mb-3">Your servers</h1>
+    <%# Keep fs-5 (1.25rem) on .info-box-number: AdminLTE defaults to 1rem, and fs-5 avoids wrapping under .info-box-content line-height: 1.8 without a visual check for fs-4. %>
+    <section class="row g-3 my-3" aria-label="Cross-server totals">
+      <div class="col-12 col-md-4">
+        <div class="info-box mb-0 h-100">
+          <span class="info-box-icon text-bg-primary shadow-sm"><i class="bi bi-play-fill" aria-hidden="true"></i></span>
+          <div class="info-box-content min-width-0">
+            <span class="info-box-text">Total plays</span>
+            <span class="info-box-number fs-5 tabular-nums"><%= overview.totalPlays %></span>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-md-4">
+        <div class="info-box mb-0 h-100">
+          <span class="info-box-icon text-bg-info shadow-sm"><i class="bi bi-hdd-stack" aria-hidden="true"></i></span>
+          <div class="info-box-content min-width-0">
+            <span class="info-box-text">Servers</span>
+            <span class="info-box-number fs-5 tabular-nums"><%= guilds.length %></span>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-md-4">
+        <div class="info-box mb-0 h-100">
+          <span class="info-box-icon text-bg-secondary shadow-sm"><i class="bi bi-vinyl" aria-hidden="true"></i></span>
+          <div class="info-box-content min-width-0">
+            <span class="info-box-text">Top requested track</span>
+            <span class="info-box-number text-break"><%= overview.topTrack?.title ?? 'No requests yet' %></span>
+          </div>
+        </div>
+      </div>
     </section>
-    <section class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4" aria-label="Managed servers">
+    <section class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4 mt-2" aria-label="Managed servers">
       <% for (const guild of guilds) { %>
-        <div class="col"><article class="card dashboard-card p-4 h-100">
-          <h2 class="h4 text-break"><%= guild.name %></h2>
-          <p class="text-body-secondary small tabular-nums"><%= guild.plays %> plays</p>
-          <p class="text-break small"><span class="text-body-secondary">Top track</span><br /><%= guild.topTrack?.title ?? 'No requests yet' %></p>
-          <a class="btn btn-outline-secondary mt-auto align-self-start" href="/dashboard/guilds/<%= encodeURIComponent(guild.id) %>">Queue &amp; settings →</a>
+        <div class="col"><article class="card card-outline card-primary dashboard-card h-100">
+          <div class="card-header">
+            <h2 class="card-title h4 text-break mb-0"><%= guild.name %></h2>
+          </div>
+          <div class="card-body d-flex flex-column">
+            <p class="text-body-secondary small tabular-nums"><%= guild.plays %> plays</p>
+            <p class="text-break small mb-0"><span class="text-body-secondary">Top track</span><br /><%= guild.topTrack?.title ?? 'No requests yet' %></p>
+          </div>
+          <div class="card-footer bg-transparent border-top-0 pt-0">
+            <a class="btn btn-outline-secondary" href="/dashboard/guilds/<%= encodeURIComponent(guild.id) %>">Queue &amp; settings →</a>
+          </div>
         </article></div>
       <% } %>
       <% if (!guilds.length) { %><div class="col-12"><p class="empty-state mb-0">No servers yet. Invite Sashimi to a server you manage.</p></div><% } %>
