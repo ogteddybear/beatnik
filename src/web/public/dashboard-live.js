@@ -104,7 +104,9 @@
     col.className = "col";
     col.dataset.guildId = guild.id;
     const card = document.createElement("article");
-    card.className = "card dashboard-card server-card h-100 p-4";
+    card.className = "card dashboard-card server-card h-100";
+    const cardBody = document.createElement("div");
+    cardBody.className = "card-body p-4 d-flex flex-column";
     const header = document.createElement("div");
     header.className = "server-card-header";
     const identity = document.createElement("div");
@@ -124,7 +126,7 @@
     heading.dataset.guildName = "";
     if (admin) heading.href = `/admin/guild/${encodeURIComponent(guild.id)}`;
     header.append(heading);
-    card.append(header);
+    cardBody.append(header);
     const grid = document.createElement("div");
     grid.className = "row row-cols-2 row-cols-md-3 g-3 text-center";
     for (const [key, label] of Object.entries(labels)) {
@@ -156,28 +158,29 @@
       }
       grid.append(item);
     }
-    card.append(grid);
+    cardBody.append(grid);
     if (admin) {
       const recent = document.createElement("p");
       recent.className = "small text-body-secondary mt-3 mb-0";
       recent.dataset.recent = "";
-      card.append(recent);
+      cardBody.append(recent);
       const open = document.createElement("a");
       open.href = heading.href;
       open.className = "btn btn-outline-secondary mt-4 align-self-start";
       open.textContent = "View server analytics →";
-      card.append(open);
+      cardBody.append(open);
     }
     const manage = document.createElement("a");
     manage.href = `/dashboard/guilds/${encodeURIComponent(guild.id)}`;
     manage.className = "btn btn-outline-secondary mt-3 align-self-start";
     manage.textContent = "Queue & settings →";
-    card.append(manage);
+    cardBody.append(manage);
     const setup = document.createElement("a");
     setup.href = `/onboard/${encodeURIComponent(guild.id)}`;
     setup.className = "btn btn-outline-secondary mt-2 align-self-start";
     setup.textContent = "Server setup →";
-    card.append(setup);
+    cardBody.append(setup);
+    card.append(cardBody);
     col.append(card);
     updateCard(col, guild);
     return col;

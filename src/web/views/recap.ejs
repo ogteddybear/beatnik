@@ -1,12 +1,51 @@
 <%- include('layout-start', { title: 'Your recap · Sashimi', nav: 'auth', active: 'recap' }) %>
-<h1 class="h2">Your 30-day recap</h1>
-<section class="card dashboard-card p-4 my-4">
-<dl class="metric-grid">
-  <div><dt>Your queued plays</dt><dd><%= recap.plays %></dd></div>
-  <div><dt>Top track</dt><dd class="fs-6"><%= recap.topTrack?.name ?? 'No plays yet' %></dd></div>
-  <div><dt>Top artist / channel</dt><dd class="fs-6"><%= recap.topArtist?.name ?? 'Not recorded yet' %></dd></div>
-  <div><dt>Estimated track duration</dt><dd><%= Math.round((recap.durationSeconds ?? 0) / 60) %> <span class="fs-6 fw-normal text-body-secondary">min</span></dd></div>
-</dl>
-<p class="small text-body-secondary mt-4 mb-0">Based on <%= recap.measuredPlays %> of <%= recap.plays %> plays with known durations. Includes skipped tracks; not actual listening time.</p>
+<h1 class="h2 mb-3">Your 30-day recap</h1>
+<section class="card card-outline card-primary dashboard-card my-4">
+  <div class="card-header">
+    <h2 class="card-title h4 mb-0"><i class="bi bi-bar-chart-line me-2" aria-hidden="true"></i>Last 30 days</h2>
+  </div>
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-12 col-sm-6 col-xl-3">
+        <div class="info-box mb-0 h-100">
+          <span class="info-box-icon text-bg-primary shadow-sm"><i class="bi bi-play-fill" aria-hidden="true"></i></span>
+          <div class="info-box-content min-width-0">
+            <span class="info-box-text">Your queued plays</span>
+            <span class="info-box-number fs-5 tabular-nums"><%= recap.plays %></span>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-sm-6 col-xl-3">
+        <div class="info-box mb-0 h-100">
+          <span class="info-box-icon text-bg-info shadow-sm"><i class="bi bi-music-note-beamed" aria-hidden="true"></i></span>
+          <div class="info-box-content min-width-0">
+            <span class="info-box-text">Top track</span>
+            <span class="info-box-number text-break"><%= recap.topTrack?.name ?? 'No plays yet' %></span>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-sm-6 col-xl-3">
+        <div class="info-box mb-0 h-100">
+          <span class="info-box-icon text-bg-success shadow-sm"><i class="bi bi-person-lines-fill" aria-hidden="true"></i></span>
+          <div class="info-box-content min-width-0">
+            <span class="info-box-text">Top artist / channel</span>
+            <span class="info-box-number text-break"><%= recap.topArtist?.name ?? 'Not recorded yet' %></span>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-sm-6 col-xl-3">
+        <div class="info-box mb-0 h-100">
+          <span class="info-box-icon text-bg-secondary shadow-sm"><i class="bi bi-clock" aria-hidden="true"></i></span>
+          <div class="info-box-content min-width-0">
+            <span class="info-box-text">Estimated track duration</span>
+            <span class="info-box-number fs-5 tabular-nums"><%= Math.round((recap.durationSeconds ?? 0) / 60) %> <span class="fs-6 fw-normal text-body-secondary">min</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card-footer">
+    <p class="small text-body-secondary mb-0">Based on <%= recap.measuredPlays %> of <%= recap.plays %> plays with known durations. Includes skipped tracks; not actual listening time.</p>
+  </div>
 </section>
 <%- include('layout-end') %>

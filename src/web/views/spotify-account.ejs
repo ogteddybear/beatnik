@@ -1,6 +1,10 @@
-<section class="card dashboard-card p-4 h-100" aria-labelledby="spotify-heading">
-  <h2 class="h4" id="spotify-heading">Spotify</h2>
-  <%- include('flash', { id: 'spotify-account-status', text: account?.linked ? 'Linked as ' + account.displayName : 'Link your account to access your private Spotify playlists.' }) %>
-  <a id="spotify-link" class="btn btn-outline-secondary align-self-start" href="/auth/spotify" <%= account?.linked ? 'hidden' : '' %>>Link Spotify</a>
-  <button id="spotify-unlink" class="btn btn-outline-danger align-self-start" type="button" <%= account?.linked ? '' : 'hidden' %>>Unlink</button>
+<section class="card card-outline card-success dashboard-card h-100" aria-labelledby="spotify-heading">
+  <div class="card-header">
+    <h2 class="card-title h4 mb-0" id="spotify-heading"><i class="bi bi-spotify me-2" aria-hidden="true"></i>Spotify</h2>
+  </div>
+  <div class="card-body d-flex flex-column align-items-start gap-2">
+    <%- include('flash', { id: 'spotify-account-status', text: account?.linked ? 'Linked as ' + account.displayName : 'Link your account to access your private Spotify playlists.' }) %>
+    <a id="spotify-link" class="btn btn-outline-secondary" href="/auth/spotify" <%= account?.linked ? 'hidden' : '' %>>Link Spotify</a>
+    <button id="spotify-unlink" class="btn btn-outline-danger" type="button" <%= account?.linked ? '' : 'hidden' %>>Unlink</button>
+  </div>
 </section>
