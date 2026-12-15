@@ -24,10 +24,15 @@
       const col = document.createElement("section");
       col.className = "col-12 col-lg-6";
       const card = document.createElement("div");
-      card.className = "card dashboard-card p-4 h-100";
+      card.className = "card card-outline card-primary dashboard-card h-100";
+      const header = document.createElement("div");
+      header.className = "card-header";
       const title = document.createElement("h2");
-      title.className = "h4";
+      title.className = "card-title h4 mb-0";
       title.textContent = playlist.name;
+      header.append(title);
+      const cardBody = document.createElement("div");
+      cardBody.className = "card-body d-flex flex-column";
       const list = document.createElement("ol");
       for (const track of playlist.tracks) {
         const item = document.createElement("li");
@@ -38,7 +43,7 @@
         const empty = document.createElement("p");
         empty.className = "text-body-secondary";
         empty.textContent = "No tracks yet.";
-        card.append(empty);
+        cardBody.append(empty);
       }
       const form = document.createElement("form");
       form.className =
@@ -74,12 +79,12 @@
         "click",
         () => void mutate(remove, `/api/playlists/${playlist.id}`, "DELETE"),
       );
-      card.prepend(title);
       const edit = document.createElement("a");
-      edit.className = "btn btn-outline-secondary mb-3";
+      edit.className = "btn btn-outline-secondary mb-3 align-self-start";
       edit.href = `/playlists/${playlist.id}`;
       edit.textContent = "Edit playlist";
-      card.append(list, edit, form, remove);
+      cardBody.append(list, edit, form, remove);
+      card.append(header, cardBody);
       col.append(card);
       root.append(col);
     }

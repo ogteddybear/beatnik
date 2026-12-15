@@ -20,55 +20,65 @@
         <h1 class="h2 mb-0"><%= guildName %> · Queue &amp; Settings</h1>
       </div>
       <a class="btn btn-outline-secondary" href="/dashboard/guilds/<%= encodeURIComponent(guildId) %>/playlists">Manage server playlists</a>
-      <section class="card dashboard-card p-4 my-4" aria-labelledby="guild-now-playing-heading">
-        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+      <section class="card card-outline card-primary dashboard-card my-4" aria-labelledby="guild-now-playing-heading">
+        <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
           <div class="d-flex align-items-center gap-2">
             <% if (hasGuildIcon) { %>
               <img class="guild-icon player-guild-icon" src="<%= guildIconUrl %>" alt="" width="24" height="24" />
             <% } else { %>
               <span class="guild-icon guild-placeholder player-guild-icon" aria-hidden="true"><%= guildName.charAt(0).toUpperCase() || '♫' %></span>
             <% } %>
-            <h2 id="guild-now-playing-heading" class="h4 mb-0">Now Playing · <%= guildName %></h2>
+            <h2 id="guild-now-playing-heading" class="card-title h4 mb-0">Now Playing · <%= guildName %></h2>
           </div>
-          <span id="guild-player-status" class="small text-body-secondary"></span>
+          <span id="guild-player-status" class="small text-body-secondary ms-auto"></span>
         </div>
-        <div id="guild-now-playing" aria-live="polite">
-          <p class="text-body-secondary mb-0">Loading player…</p>
-        </div>
-        <div id="guild-player-controls" class="d-flex flex-wrap gap-2 mt-3" hidden>
-          <button id="player-toggle" class="btn btn-sm btn-outline-secondary" type="button" disabled>Pause</button>
-          <button id="player-skip" class="btn btn-sm btn-outline-secondary" type="button" disabled>Skip</button>
-          <button id="player-stop" class="btn btn-sm btn-outline-danger" type="button" disabled>Stop</button>
+        <div class="card-body">
+          <div id="guild-now-playing" aria-live="polite">
+            <p class="text-body-secondary mb-0">Loading player…</p>
+          </div>
+          <div id="guild-player-controls" class="d-flex flex-wrap gap-2 mt-3" hidden>
+            <button id="player-toggle" class="btn btn-sm btn-outline-secondary" type="button" disabled>Pause</button>
+            <button id="player-skip" class="btn btn-sm btn-outline-secondary" type="button" disabled>Skip</button>
+            <button id="player-stop" class="btn btn-sm btn-outline-danger" type="button" disabled>Stop</button>
+          </div>
         </div>
       </section>
-      <section class="card dashboard-card p-4 my-4" aria-labelledby="settings-heading">
-        <h2 id="settings-heading" class="h4">Server settings</h2>
-        <form id="guild-settings">
-          <fieldset id="settings-fields" disabled>
-            <div class="mb-3">
-              <label for="volume" class="form-label">Default volume (%)</label>
-              <input id="volume" class="form-control" type="number" min="0" max="200" step="1" required />
-            </div>
-            <div class="form-check mb-3"><input id="autoplay" type="checkbox" class="form-check-input" /><label for="autoplay" class="form-check-label">Autoplay / radio mode</label></div>
-            <div class="mb-3">
-              <label for="dj-role" class="form-label">DJ role ID (optional)</label>
-              <input id="dj-role" class="form-control" inputmode="numeric" pattern="[0-9]{17,20}" />
-            </div>
-            <p class="small text-body-secondary">The DJ role can toggle autoplay. Volume changes apply immediately.</p>
-            <button class="btn btn-primary" type="submit">Save settings</button>
-          </fieldset>
-        </form>
-        <%- include('flash', { id: 'settings-status', text: 'Loading settings…' }) %>
-      </section>
-      <section class="card dashboard-card p-4 my-4" aria-labelledby="queue-heading">
-        <h2 id="queue-heading" class="h4">Queue</h2>
-        <p class="small text-body-secondary">Drag or use ↑/↓ to reorder.</p>
-        <div class="d-flex flex-wrap gap-2 mb-3">
-          <button id="refresh-queue" class="btn btn-outline-secondary" type="button">Refresh queue</button>
-          <button id="queue-shuffle" class="btn btn-outline-secondary" type="button" disabled>Shuffle</button>
-          <button id="queue-clear" class="btn btn-outline-danger" type="button" disabled>Clear upcoming</button>
+      <section class="card card-outline card-primary dashboard-card my-4" aria-labelledby="settings-heading">
+        <div class="card-header">
+          <h2 id="settings-heading" class="card-title h4 mb-0"><i class="bi bi-gear me-2" aria-hidden="true"></i>Server settings</h2>
         </div>
-        <%- include('flash', { id: 'queue-status', text: 'Loading queue…' }) %>
-        <ol id="full-queue" class="list-group"></ol>
+        <div class="card-body">
+          <form id="guild-settings">
+            <fieldset id="settings-fields" disabled>
+              <div class="mb-3">
+                <label for="volume" class="form-label">Default volume (%)</label>
+                <input id="volume" class="form-control" type="number" min="0" max="200" step="1" required />
+              </div>
+              <div class="form-check mb-3"><input id="autoplay" type="checkbox" class="form-check-input" /><label for="autoplay" class="form-check-label">Autoplay / radio mode</label></div>
+              <div class="mb-3">
+                <label for="dj-role" class="form-label">DJ role ID (optional)</label>
+                <input id="dj-role" class="form-control" inputmode="numeric" pattern="[0-9]{17,20}" />
+              </div>
+              <p class="small text-body-secondary">The DJ role can toggle autoplay. Volume changes apply immediately.</p>
+              <button class="btn btn-primary" type="submit">Save settings</button>
+            </fieldset>
+          </form>
+          <%- include('flash', { id: 'settings-status', text: 'Loading settings…' }) %>
+        </div>
+      </section>
+      <section class="card card-outline card-primary dashboard-card my-4" aria-labelledby="queue-heading">
+        <div class="card-header">
+          <h2 id="queue-heading" class="card-title h4 mb-0"><i class="bi bi-list-ol me-2" aria-hidden="true"></i>Queue</h2>
+        </div>
+        <div class="card-body">
+          <p class="small text-body-secondary">Drag or use ↑/↓ to reorder.</p>
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            <button id="refresh-queue" class="btn btn-outline-secondary" type="button">Refresh queue</button>
+            <button id="queue-shuffle" class="btn btn-outline-secondary" type="button" disabled>Shuffle</button>
+            <button id="queue-clear" class="btn btn-outline-danger" type="button" disabled>Clear upcoming</button>
+          </div>
+          <%- include('flash', { id: 'queue-status', text: 'Loading queue…' }) %>
+          <ol id="full-queue" class="list-group"></ol>
+        </div>
       </section>
 <%- include('layout-end') %>
