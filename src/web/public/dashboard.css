@@ -387,11 +387,6 @@ pre,
   border-bottom: var(--border-soft);
   padding-block: var(--space-4);
 }
-.navbar > .container {
-  gap: var(--space-3);
-  max-width: 1440px;
-  padding-inline: clamp(1rem, 2.5vw, 2rem);
-}
 .navbar-brand {
   margin-right: var(--space-4);
 }
@@ -405,14 +400,6 @@ pre,
 .navbar .nav-link[aria-current="page"] {
   color: var(--accent);
   background: var(--surface-hover);
-}
-.navbar-toggler {
-  color: var(--text-primary);
-  border-color: var(--bs-border-color-translucent);
-  min-height: 44px;
-}
-.navbar-toggler:focus {
-  box-shadow: 0 0 0 0.2rem var(--bs-focus-ring-color);
 }
 .account-menu {
   margin-left: auto;
@@ -656,11 +643,6 @@ pre,
 }
 .form-range::-moz-range-track {
   background: var(--surface-hover);
-}
-.input-group-text {
-  color: var(--text-secondary);
-  background: var(--surface-section);
-  border-color: var(--border-color);
 }
 .list-group {
   --bs-list-group-color: var(--text-primary);
@@ -989,21 +971,11 @@ a.server-card-title:hover {
   }
 }
 @media (max-width: 991.98px) {
-  .navbar > .container {
-    flex-wrap: wrap;
-  }
   .navbar-brand {
     margin-right: 0;
   }
-  .navbar-toggler {
-    margin-left: auto;
-  }
   .account-menu {
     margin-left: 0;
-  }
-  .navbar-collapse {
-    order: 4;
-    flex-basis: 100%;
   }
   .navbar-nav {
     gap: var(--space-1);
