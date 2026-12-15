@@ -368,6 +368,13 @@ pre,
 .sidebar-expand-lg.layout-fixed .app-main {
   overflow: visible;
 }
+/*
+ * Keep .page-header (+ .header-actions mobile rule) instead of migrating to
+ * AdminLTE's .app-content-header: only 3 views use it (dashboard, admin,
+ * admin-statistics), hoisting it out of .app-content would add a layout-start
+ * slot for minimal CSS savings, and > div:first-child intentionally keeps
+ * action buttons right-aligned next to the title block.
+ */
 .page-header {
   margin-bottom: var(--space-8);
 }
@@ -838,6 +845,7 @@ a.server-card-title:hover {
 .guild-placeholder {
   font-size: var(--text-xl);
 }
+/* Used only by admin.ejs to frame the server directory summary bar. */
 .admin-toolbar {
   border-block: var(--border-soft);
 }
