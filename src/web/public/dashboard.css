@@ -368,7 +368,7 @@ pre,
 .page-header {
   margin-bottom: var(--space-8);
 }
-.page-header > div {
+.page-header > div:first-child {
   flex: 1 1 24rem;
   min-width: 0;
 }

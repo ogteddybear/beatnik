@@ -66,6 +66,32 @@ test("shared layouts avoid broken avatars and provide bounded charts and mobile 
   assert.match(css, /--bs-btn-color:\s*var\(--on-primary\)/);
   assert.match(css, /\.statistics-chart-tracks\s*\{\s*height:\s*400px/);
   assert.match(css, /\.playlist-handle[\s\S]*?touch-action:\s*none/);
+  assert.match(css, /\.page-header\s*>\s*div:first-child\s*\{[\s\S]*?flex:\s*1 1 24rem/);
+  assert.doesNotMatch(css, /\.page-header\s*>\s*div\s*\{/);
+  assert.match(css, /@media\s*\(max-width:\s*575\.98px\)[\s\S]*?\.header-actions\s*\{[\s\S]*?width:\s*100%/);
+  for (const [view, viewLocals] of [
+    ["admin", { avatarUrl: "", username: "User", isAdmin: true, guilds: [] }],
+    [
+      "admin-statistics",
+      { avatarUrl: "", username: "User", isAdmin: true, statisticsTab: "overview" },
+    ],
+    ["dashboard", { avatarUrl: "", username: "User", isAdmin: false, inviteUrl: "/invite", guilds: [] }],
+  ] as const) {
+    const html = await ejs.renderFile(`src/web/views/${view}.ejs`, { ...viewLocals });
+    const { window } = new JSDOM(html);
+    const header = window.document.querySelector(".page-header");
+    assert(header, `${view}: expected .page-header`);
+    assert(header.classList.contains("justify-content-between"));
+    assert(header.classList.contains("flex-wrap"));
+    assert.equal(header.firstElementChild?.tagName, "DIV");
+    assert(!header.firstElementChild?.classList.contains("header-actions"));
+    if (view !== "dashboard") {
+      const actions = header.querySelector(".header-actions");
+      assert(actions, `${view}: expected .header-actions`);
+      assert.equal(actions.parentElement, header);
+    }
+    window.close();
+  }
   const playlists = await ejs.renderFile("src/web/views/playlists.ejs", {
     avatarUrl: "",
     username: "User",
