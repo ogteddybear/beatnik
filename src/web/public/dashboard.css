@@ -1022,7 +1022,12 @@ a.server-card-title:hover {
     scroll-behavior: auto !important;
   }
 }
-/* Chart.js needs a positioned parent with an explicit responsive height. */
+/*
+ * Chart.js needs a positioned parent with an explicit responsive height. Keep
+ * statistics.ejs on .dashboard-card / .statistics-* (including .statistics-kpi
+ * and Daily activity) rather than mixing AdminLTE .info-box/.card-outline
+ * chrome into the analytics section, preserving Chart.js resize & theme recolor.
+ */
 .statistics-chart {
   position: relative;
   height: 320px;
