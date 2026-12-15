@@ -1,8 +1,15 @@
 <%- include('layout-start', { title: 'Public stats · Sashimi', nav: 'public' }) %>
 <h1 class="h2">Public stats</h1>
-<section class="card dashboard-card p-4 my-4" aria-label="Bot statistics"><dl class="metric-grid">
-  <div><dt>Total servers</dt><dd><%= servers %></dd></div>
-  <div><dt>Tracks played</dt><dd><%= plays %></dd></div>
-  <div><dt>Uptime</dt><dd><%= uptime %> <span class="fs-6 fw-normal text-body-secondary">seconds</span></dd></div>
-</dl></section>
+<section class="card card-outline card-primary dashboard-card my-4" aria-label="Bot statistics">
+  <div class="card-header">
+    <h2 class="card-title h4 mb-0"><i class="bi bi-graph-up me-2" aria-hidden="true"></i>Bot summary</h2>
+  </div>
+  <div class="card-body">
+    <dl class="metric-grid">
+      <div><dt>Total servers</dt><dd><%= servers %></dd></div>
+      <div><dt>Tracks played</dt><dd><%= plays %></dd></div>
+      <div><dt>Uptime</dt><dd><%= uptime %> <span class="fs-6 fw-normal text-body-secondary">seconds</span></dd></div>
+    </dl>
+  </div>
+</section>
 <%- include('layout-end') %>

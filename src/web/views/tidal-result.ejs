@@ -1,8 +1,10 @@
 <%- include('layout-start', { title: 'Sashimi · Tidal account', nav: 'none' }) %>
-      <section class="card dashboard-card result-card mx-auto p-4 p-md-5">
-        <h1 class="h2 mb-3"><%= success ? 'Tidal linked' : 'Link Tidal' %></h1>
-        <p class="text-body-secondary"><%= message %></p>
-        <% if (!success) { %><a class="btn btn-primary align-self-start mb-2" href="/auth/tidal">Reconnect Tidal</a><% } %>
-        <a class="btn btn-outline-secondary align-self-start" href="/dashboard">Return to dashboard</a>
+      <section class="card card-outline <%= success ? 'card-info' : 'card-warning' %> dashboard-card result-card mx-auto">
+        <div class="card-body p-4 p-md-5 d-flex flex-column">
+          <h1 class="h2 mb-3"><%= success ? 'Tidal linked' : 'Link Tidal' %></h1>
+          <p class="text-body-secondary"><%= message %></p>
+          <% if (!success) { %><a class="btn btn-primary align-self-start mb-2" href="/auth/tidal">Reconnect Tidal</a><% } %>
+          <a class="btn btn-outline-secondary align-self-start" href="/dashboard">Return to dashboard</a>
+        </div>
       </section>
 <%- include('layout-end') %>
