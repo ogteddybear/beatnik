@@ -6,6 +6,7 @@ import { createHmac } from "node:crypto";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { test } from "node:test";
 
 import { proxyImageUrl } from "../utils/image-proxy";
@@ -154,6 +155,10 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
         loudness: null,
         playlistIdx: null,
       };
+    },
+    {
+      resolveTrackAudio: async () => Readable.from([Buffer.from("mock-audio")]),
+      transcodeToMp3: (input) => input,
     },
   );
   const server = app.listen(0, "127.0.0.1");
@@ -1030,6 +1035,139 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
       assert.equal((await control({ action: "pause" })).status, 409);
       remoteSessions.delete("managed");
       assert.equal((await control({ action: "pause" })).status, 409);
+
+      // Playlist export integration through real createWebServer + playlistAuth wiring.
+      const exportPersonalEmptyId = userPlaylists.create("ordinary-user", "Export Empty", []);
+      const exportPersonalId = userPlaylists.create("ordinary-user", "Export Populated", [
+        {
+          id: "export-auth-tone",
+          providerId: "youtube",
+          title: "Auth Tone",
+          url: "https://youtu.be/export-auth-tone",
+          channelName: "Test",
+          thumbnailUrl: "",
+          length: 1,
+          loudness: null,
+          playlistIdx: 0,
+        },
+      ]);
+      const exportGuildEmpty = playlists.createEmpty("managed", "Guild Export Empty", "Test");
+      playlists.create("managed", {
+        providerId: "youtube",
+        id: "guild-export-auth",
+        url: "https://example.com/guild-export-auth",
+        title: "Guild Export Populated",
+        authorName: "Test",
+        tracks: [
+          {
+            id: "export-auth-tone",
+            providerId: "youtube",
+            title: "Guild Auth Tone",
+            url: "https://youtu.be/export-auth-tone",
+            channelName: "Test",
+            thumbnailUrl: "",
+            length: 1,
+            loudness: null,
+            playlistIdx: 0,
+          },
+        ],
+      });
+      const exportGuildPopulated = playlists.getOwned("managed", "guild-export-auth", "youtube");
+      assert(exportGuildPopulated);
+
+      const exportReq = (uri: string, method: "HEAD" | "GET", cookie = memberCookie) =>
+        originalFetch(`${origin}${uri}`, {
+          method,
+          ...(cookie ? { headers: { Cookie: cookie } } : {}),
+        });
+
+      // Personal export routes through real playlistAuth.
+      assert.equal(
+        (await exportReq(`/api/playlists/${exportPersonalId}/export`, "HEAD", "")).status,
+        401,
+      );
+      assert.equal(
+        (await exportReq(`/api/playlists/${exportPersonalId}/export`, "HEAD", ownerCookie)).status,
+        404,
+      );
+      assert.equal(
+        (await exportReq(`/api/playlists/${exportPersonalEmptyId}/export`, "HEAD")).status,
+        400,
+      );
+      assert.equal(
+        (await exportReq(`/api/playlists/${exportPersonalEmptyId}/export`, "GET")).status,
+        400,
+      );
+      assert.equal(
+        (await exportReq(`/api/playlists/${exportPersonalId}/export`, "HEAD")).status,
+        200,
+      );
+      const personalZip = await exportReq(`/api/playlists/${exportPersonalId}/export`, "GET");
+      assert.equal(personalZip.status, 200);
+      assert.match(personalZip.headers.get("content-type") ?? "", /^application\/zip/);
+      assert.equal(
+        Buffer.from(await personalZip.arrayBuffer())
+          .subarray(0, 2)
+          .toString(),
+        "PK",
+      );
+
+      // Guild export routes through real playlistAuth + visibleGuilds.
+      assert.equal(
+        (await exportReq(`${guildPlaylistApi}/${exportGuildPopulated.int_id}/export`, "HEAD", ""))
+          .status,
+        401,
+      );
+      assert.equal(
+        (
+          await exportReq(
+            `/api/dashboard/guilds/member/playlists/${otherPlaylist.int_id}/export`,
+            "HEAD",
+          )
+        ).status,
+        403,
+      );
+      assert.equal(
+        (await exportReq(`${guildPlaylistApi}/${exportGuildEmpty.id}/export`, "HEAD")).status,
+        400,
+      );
+      assert.equal(
+        (await exportReq(`${guildPlaylistApi}/${exportGuildEmpty.id}/export`, "GET")).status,
+        400,
+      );
+      assert.equal(
+        (await exportReq(`${guildPlaylistApi}/${exportGuildPopulated.int_id}/export`, "HEAD"))
+          .status,
+        200,
+      );
+      const guildZip = await exportReq(
+        `${guildPlaylistApi}/${exportGuildPopulated.int_id}/export`,
+        "GET",
+      );
+      assert.equal(guildZip.status, 200);
+      assert.match(guildZip.headers.get("content-type") ?? "", /^application\/zip/);
+      assert.equal(
+        Buffer.from(await guildZip.arrayBuffer())
+          .subarray(0, 2)
+          .toString(),
+        "PK",
+      );
+
+      // Regression guard: mutating methods still require X-Sashimi-Request: playlists.
+      for (const [uri, method, body] of [
+        ["/api/playlists", "POST", { name: "No header" }],
+        [`/api/playlists/${exportPersonalId}`, "PUT", { name: "Renamed" }],
+        [`/api/playlists/${exportPersonalId}`, "DELETE", undefined],
+        [guildPlaylistApi, "POST", { name: "No header" }],
+        [`${guildPlaylistApi}/${exportGuildPopulated.int_id}`, "PUT", { name: "Renamed" }],
+        [`${guildPlaylistApi}/${exportGuildPopulated.int_id}`, "DELETE", undefined],
+      ] as const) {
+        assert.equal(
+          (await playlistRequest(uri, method, body, memberCookie, false)).status,
+          403,
+          `${method} ${uri} without X-Sashimi-Request must remain 403`,
+        );
+      }
     } finally {
       globalThis.fetch = originalFetch;
     }

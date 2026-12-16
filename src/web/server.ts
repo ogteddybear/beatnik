@@ -48,6 +48,7 @@ import {
 import { getInfrastructureMetrics } from "./metrics";
 import { mountOnboarding } from "./onboarding";
 import { mountGuildPlaylistEditor, mountPlaylistEditor } from "./playlist-editor";
+import type { PlaylistExportDeps } from "./playlist-export";
 import { SqliteSessionStore } from "./session-store";
 import { mountSpotifyAuth } from "./spotify-auth";
 import { mountTidalAuth } from "./tidal-auth";
@@ -262,6 +263,7 @@ export function createWebServer(
   client: Client,
   controlSession = getPlayerControlSession,
   resolveTrack = resolveCustomPlaylistTrack,
+  exportDeps?: PlaylistExportDeps,
 ) {
   const clientID = process.env.DISCORD_CLIENT_ID || config.discord.clientId;
   const clientSecret = requiredEnv("DISCORD_CLIENT_SECRET");
@@ -624,6 +626,7 @@ export function createWebServer(
     }
     if (
       req.method !== "GET" &&
+      req.method !== "HEAD" &&
       (req.get("X-Sashimi-Request") !== "playlists" ||
         (req.method !== "DELETE" && !req.is("application/json")))
     ) {
@@ -644,28 +647,33 @@ export function createWebServer(
       isDashboardUser(req.user)
         ? { username: req.user.username, avatarUrl: avatarUrlFor(req.user) }
         : null,
+    exportDeps,
   );
-  mountGuildPlaylistEditor(app, (req, res, next) => {
-    playlistAuth(req, res, async () => {
-      if (!isDashboardUser(req.user)) return res.sendStatus(401);
-      try {
-        const guilds = await visibleGuilds(req);
-        if (!guilds) return res.sendStatus(401);
-        const guild = guilds.find((entry) => entry.id === req.params.guildId);
-        if (!guild) return res.sendStatus(403);
-        res.locals.playlistViewer = {
-          userId: req.user.id,
-          username: req.user.username,
-          avatarUrl: avatarUrlFor(req.user),
-          isAdmin: req.user.id === ADMIN_USER_ID,
-          guildName: guild.name,
-        };
-      } catch {
-        return res.sendStatus(502);
-      }
-      next();
-    });
-  });
+  mountGuildPlaylistEditor(
+    app,
+    (req, res, next) => {
+      playlistAuth(req, res, async () => {
+        if (!isDashboardUser(req.user)) return res.sendStatus(401);
+        try {
+          const guilds = await visibleGuilds(req);
+          if (!guilds) return res.sendStatus(401);
+          const guild = guilds.find((entry) => entry.id === req.params.guildId);
+          if (!guild) return res.sendStatus(403);
+          res.locals.playlistViewer = {
+            userId: req.user.id,
+            username: req.user.username,
+            avatarUrl: avatarUrlFor(req.user),
+            isAdmin: req.user.id === ADMIN_USER_ID,
+            guildName: guild.name,
+          };
+        } catch {
+          return res.sendStatus(502);
+        }
+        next();
+      });
+    },
+    exportDeps,
+  );
   app.post("/api/playlists", playlistAuth, express.json({ limit: "16kb" }), async (req, res) => {
     if (!isDashboardUser(req.user)) return res.sendStatus(401);
     const name: unknown = req.body?.name;
