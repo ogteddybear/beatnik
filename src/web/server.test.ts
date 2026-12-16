@@ -1168,6 +1168,178 @@ test("Discord OAuth uses the existing bot client ID when no dashboard override i
           `${method} ${uri} without X-Sashimi-Request must remain 403`,
         );
       }
+
+      // Guild-scoped event feed (/api/dashboard/guilds/:guildId/events): auth, isolation, pagination, since, validation, export shape.
+      logEvent({
+        guildId: "member",
+        userId: "member-user",
+        username: "MemberUser",
+        eventType: "player",
+        action: "play",
+        trackName: "Other Guild Secret Track 1",
+      });
+      logEvent({
+        guildId: "member",
+        userId: "member-user",
+        username: "MemberUser",
+        eventType: "player",
+        action: "play",
+        trackName: "Other Guild Secret Track 2",
+      });
+      logEvent({
+        guildId: "managed",
+        userId: "ordinary-user",
+        username: "ManagerOne",
+        eventType: "player",
+        action: "play",
+        trackName: "Managed Feed Track A",
+      });
+      logEvent({
+        guildId: "managed",
+        userId: "ordinary-user",
+        username: "ManagerOne",
+        eventType: "player",
+        action: "skip",
+        trackName: "Managed Feed Track B",
+      });
+      logEvent({
+        guildId: "managed",
+        userId: "ordinary-user",
+        username: "ManagerOne",
+        eventType: "library",
+        action: "export",
+        metadata: {
+          playlistId: 8,
+          playlistName: "Guild Mix",
+          scope: "guild",
+          format: "mp3",
+          mode: "zip",
+          tracks: 5,
+          exported: 4,
+          skipped: 1,
+        },
+      });
+
+      assert.equal(
+        (await request("/api/dashboard/guilds/managed/events", "")).status,
+        401,
+      );
+      assert.equal(
+        (await request("/api/dashboard/guilds/member/events", memberCookie)).status,
+        403,
+      );
+      for (const badQuery of [
+        "?before=abc",
+        "?limit=0",
+        "?limit=51",
+        "?limit=abc",
+        "?before=1&since=2",
+      ]) {
+        assert.equal(
+          (await request(`/api/dashboard/guilds/managed/events${badQuery}`, memberCookie)).status,
+          400,
+          `Expected 400 for ${badQuery}`,
+        );
+      }
+
+      interface FeedEvent {
+        id: number;
+        guildId?: string;
+        guildName?: string;
+        trackName: string | null;
+        eventType: string;
+        action: string;
+        details: string;
+        metadataHtml: string;
+      }
+      interface FeedPage {
+        events: FeedEvent[];
+        hasMore: boolean;
+        nextCursor: number | null;
+      }
+
+      const feedPage1Res = await request(
+        "/api/dashboard/guilds/managed/events?limit=2",
+        memberCookie,
+      );
+      assert.equal(feedPage1Res.status, 200);
+      const feedPage1 = (await feedPage1Res.json()) as FeedPage;
+      assert.equal(feedPage1.events.length, 2);
+      assert.equal(feedPage1.hasMore, true);
+      assert.equal(feedPage1.nextCursor, feedPage1.events[1].id);
+      assert.equal("guildId" in feedPage1.events[0], false);
+      assert.equal("guildName" in feedPage1.events[0], false);
+
+      const exportFeedItem = feedPage1.events[0];
+      assert.equal(exportFeedItem.eventType, "library");
+      assert.equal(exportFeedItem.action, "export");
+      assert.match(exportFeedItem.details, /playlistName: Guild Mix/);
+      assert.match(exportFeedItem.details, /exported: 4/);
+      assert.match(exportFeedItem.details, /skipped: 1/);
+      assert.match(exportFeedItem.metadataHtml, /Guild Mix/);
+      assert.match(exportFeedItem.metadataHtml, /\b4\b/);
+      assert.match(exportFeedItem.metadataHtml, /\b1\b/);
+      assert.equal(feedPage1.events[1].trackName, "Managed Feed Track B");
+
+      const feedPage2Res = await request(
+        `/api/dashboard/guilds/managed/events?before=${feedPage1.nextCursor}&limit=2`,
+        memberCookie,
+      );
+      assert.equal(feedPage2Res.status, 200);
+      const feedPage2 = (await feedPage2Res.json()) as FeedPage;
+      assert(feedPage2.events.length >= 1);
+      const page1Ids = new Set(feedPage1.events.map((e) => e.id));
+      for (const entry of feedPage2.events) {
+        assert.equal(page1Ids.has(entry.id), false, "Load older must not return duplicate event IDs");
+        assert(entry.id < (feedPage1.nextCursor ?? 0));
+      }
+      assert.equal(
+        [...feedPage1.events, ...feedPage2.events].some((e) =>
+          (e.trackName ?? "").includes("Other Guild Secret Track"),
+        ),
+        false,
+        "Managed guild feed must never include other guild events",
+      );
+
+      const feedSinceRes = await request(
+        `/api/dashboard/guilds/managed/events?since=${feedPage1.events[1].id}`,
+        memberCookie,
+      );
+      assert.equal(feedSinceRes.status, 200);
+      const feedSince = (await feedSinceRes.json()) as FeedPage;
+      assert.deepEqual(
+        feedSince.events.map((e) => e.id),
+        [feedPage1.events[0].id],
+      );
+
+      const memberFeedRes = await request("/api/dashboard/guilds/member/events", ownerCookie);
+      assert.equal(memberFeedRes.status, 200);
+      const memberFeed = (await memberFeedRes.json()) as FeedPage;
+      assert(memberFeed.events.length >= 2);
+      assert.deepEqual(
+        memberFeed.events.slice(0, 2).map((e) => e.trackName),
+        ["Other Guild Secret Track 2", "Other Guild Secret Track 1"],
+      );
+      assert.equal(
+        memberFeed.events.some(
+          (e) =>
+            e.details.includes("Guild Mix") ||
+            (e.trackName ?? "").includes("Managed Feed Track"),
+        ),
+        false,
+        "Member guild feed must never include managed guild events",
+      );
+
+      const crossCursorRes = await request(
+        `/api/dashboard/guilds/managed/events?before=${memberFeed.events[0].id}`,
+        memberCookie,
+      );
+      assert.equal(crossCursorRes.status, 200);
+      assert.deepEqual(await crossCursorRes.json(), {
+        events: [],
+        hasMore: false,
+        nextCursor: null,
+      });
     } finally {
       globalThis.fetch = originalFetch;
     }

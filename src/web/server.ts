@@ -5,6 +5,7 @@ import { searchEvents, serverOverview } from "@/core/db/dashboard-search";
 import { eventCharts } from "@/core/db/event-charts";
 import {
   type EventFilters,
+  type GuildEvent,
   eventExportBoundary,
   eventExportPage,
   guildEventCounts,
@@ -176,6 +177,12 @@ function cursor(value: unknown): number | undefined {
   if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) return NaN;
   const id = Number(value);
   return Number.isSafeInteger(id) ? id : NaN;
+}
+
+function pageLimit(value: unknown): number {
+  if (value === undefined) return 40;
+  const parsed = cursor(value);
+  return parsed !== undefined && parsed >= 1 && parsed <= 50 ? parsed : NaN;
 }
 
 async function guildSummaries(guilds: ReturnType<typeof authorizedGuilds>) {
@@ -818,6 +825,63 @@ export function createWebServer(
     },
     controlSession,
   );
+  const formatEventPage = (events: GuildEvent[], includeGuild: boolean) =>
+    Promise.all(
+      events.map(async (event) => ({
+        id: event.id,
+        ...(includeGuild && {
+          guildId: event.guild_id,
+          guildName: event.guild_id ? client.guilds.cache.get(event.guild_id)?.name : undefined,
+        }),
+        time: new Date(event.created_at).toISOString(),
+        user:
+          event.username ??
+          (event.user_id
+            ? (client.users.cache.get(event.user_id)?.username ?? event.user_id)
+            : "System"),
+        username: event.username,
+        trackName: event.track_name,
+        userId: event.user_id,
+        eventType: event.event_type,
+        action: event.action,
+        // Only these structured fields are recorded; never expose arbitrary legacy metadata.
+        details: safeEventDetails(event.metadata),
+        metadataHtml: await renderEventMetadata(event.metadata, `activity-details-${event.id}`),
+      })),
+    );
+  app.get("/api/dashboard/guilds/:guildId/events", async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    if (!req.isAuthenticated() || !isDashboardUser(req.user)) return res.sendStatus(401);
+    const guildId = req.params.guildId;
+    if (typeof guildId !== "string") return res.sendStatus(400);
+    try {
+      const guilds = await visibleGuilds(req);
+      if (!guilds) return res.sendStatus(401);
+      if (!guilds.some((guild) => guild.id === guildId)) return res.sendStatus(403);
+    } catch {
+      return res.sendStatus(502);
+    }
+    const before = cursor(req.query.before);
+    const since = cursor(req.query.since);
+    const limit = pageLimit(req.query.limit);
+    if (Number.isNaN(before) || Number.isNaN(since) || (before && since) || Number.isNaN(limit))
+      return res.sendStatus(400);
+    const now = Date.now();
+    const page = guildEventPage(
+      guildId,
+      { from: now - 30 * DAY, to: now + DAY },
+      { before, since, limit },
+    );
+    const nextCursor =
+      since === undefined && page.hasMore && page.events.length
+        ? page.events[page.events.length - 1].id
+        : null;
+    return res.json({
+      events: await formatEventPage(page.events, false),
+      hasMore: page.hasMore,
+      nextCursor,
+    });
+  });
   app.get("/api/dashboard/statistics", async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     if (!req.isAuthenticated() || !isDashboardUser(req.user)) return res.sendStatus(401);
@@ -1059,29 +1123,7 @@ export function createWebServer(
       return res.sendStatus(400);
     const page = guildEventPage(guildId ?? null, filters, { before, since });
     return res.json({
-      events: await Promise.all(
-        page.events.map(async (event) => ({
-          id: event.id,
-          ...(guildId === undefined && {
-            guildId: event.guild_id,
-            guildName: event.guild_id ? client.guilds.cache.get(event.guild_id)?.name : undefined,
-          }),
-          time: new Date(event.created_at).toISOString(),
-          user:
-            event.username ??
-            (event.user_id
-              ? (client.users.cache.get(event.user_id)?.username ?? event.user_id)
-              : "System"),
-          username: event.username,
-          trackName: event.track_name,
-          userId: event.user_id,
-          eventType: event.event_type,
-          action: event.action,
-          // Only these structured fields are recorded; never expose arbitrary legacy metadata.
-          details: safeEventDetails(event.metadata),
-          metadataHtml: await renderEventMetadata(event.metadata, `activity-details-${event.id}`),
-        })),
-      ),
+      events: await formatEventPage(page.events, guildId === undefined),
       hasMore: page.hasMore,
     });
   });

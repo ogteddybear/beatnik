@@ -81,4 +81,27 @@
           <ol id="full-queue" class="list-group"></ol>
         </div>
       </section>
+      <section class="card card-outline card-primary dashboard-card my-4" aria-labelledby="activity-heading">
+        <div class="card-header">
+          <h2 id="activity-heading" class="card-title h4 mb-0"><i class="bi bi-clock-history me-2" aria-hidden="true"></i>Recent activity</h2>
+        </div>
+        <div class="card-body">
+          <%- include('flash', { id: 'activity-status', text: 'Loading recent activity…' }) %>
+          <div class="table-responsive">
+            <table class="table table-striped table-hover align-middle activity-table">
+              <thead>
+                <tr>
+                  <th>Time (UTC)</th>
+                  <th>User</th>
+                  <th>Type</th>
+                  <th>Action</th>
+                  <th class="event-details">Details</th>
+                </tr>
+              </thead>
+              <tbody id="activity-rows" aria-busy="true"></tbody>
+            </table>
+          </div>
+          <button id="load-older-activity" class="btn btn-outline-secondary mt-3" type="button" hidden>Load older</button>
+        </div>
+      </section>
 <%- include('layout-end') %>

@@ -293,17 +293,139 @@
       fields.disabled = false;
     }
   });
+  const activityRows = document.getElementById("activity-rows");
+  const activityStatus = document.getElementById("activity-status");
+  const loadOlderBtn = document.getElementById("load-older-activity");
+  const activitySeen = new Set();
+  let activityLatestId = 0;
+  let activityNextCursor = null;
+  let activityBusy = false;
+
+  function renderActivityRow(event) {
+    const row = document.createElement("tr");
+    row.dataset.eventId = event.id;
+    if (["command_error", "player_error"].includes(event.eventType))
+      row.classList.add("border-start", "border-danger");
+    for (const [index, value] of [
+      event.time,
+      event.username || event.user,
+      event.eventType,
+      event.action,
+      event.details,
+    ].entries()) {
+      const cell = document.createElement("td");
+      if (
+        index === 2 ||
+        (index === 3 && (event.action === "download" || event.action === "export"))
+      ) {
+        const badge = document.createElement("span");
+        badge.className = "event-badge";
+        badge.dataset.kind = index === 2 ? event.eventType : event.action;
+        badge.textContent = value;
+        cell.append(badge);
+      } else if (index === 4 && typeof event.metadataHtml === "string") {
+        // Server-rendered by event-metadata.ejs with escaped values.
+        cell.innerHTML = event.metadataHtml;
+      } else {
+        cell.textContent = value;
+      }
+      if (index === 4) cell.classList.add("event-details");
+      if (index === 1 && event.userId) {
+        const subtitle = document.createElement("small");
+        subtitle.className = "text-body-secondary d-block";
+        subtitle.textContent = event.userId;
+        cell.append(subtitle);
+      }
+      if (index === 4 && event.trackName) {
+        const title = document.createElement("strong");
+        title.className = "d-block mb-1";
+        title.textContent = event.trackName;
+        cell.prepend(title);
+      }
+      row.append(cell);
+    }
+    return row;
+  }
+
+  async function loadActivity({ mode }) {
+    if (!activityRows || activityBusy) return;
+    if (mode === "live" && (document.hidden || !activityLatestId)) return;
+    if (mode === "older" && !activityNextCursor) return;
+    activityBusy = true;
+    activityRows.setAttribute("aria-busy", "true");
+    if (loadOlderBtn) loadOlderBtn.disabled = true;
+    try {
+      const query =
+        mode === "older"
+          ? `?before=${encodeURIComponent(activityNextCursor)}`
+          : mode === "live"
+            ? `?since=${encodeURIComponent(activityLatestId)}`
+            : "";
+      const data = await request(`/events${query}`);
+      const items = Array.isArray(data.events) ? data.events : [];
+      if (mode === "initial") {
+        activitySeen.clear();
+        activityRows.replaceChildren();
+        for (const event of items) {
+          if (activitySeen.has(event.id)) continue;
+          activitySeen.add(event.id);
+          activityRows.append(renderActivityRow(event));
+        }
+        activityLatestId = activityRows.firstElementChild
+          ? Number(activityRows.firstElementChild.dataset.eventId)
+          : 0;
+        activityNextCursor = data.nextCursor ?? null;
+        if (loadOlderBtn) loadOlderBtn.hidden = !data.hasMore;
+        if (activityStatus) {
+          activityStatus.textContent = activityRows.children.length ? "" : "No recent activity.";
+        }
+      } else if (mode === "older") {
+        for (const event of items) {
+          if (activitySeen.has(event.id)) continue;
+          activitySeen.add(event.id);
+          activityRows.append(renderActivityRow(event));
+        }
+        activityNextCursor = data.nextCursor ?? null;
+        if (loadOlderBtn) loadOlderBtn.hidden = !data.hasMore;
+        if (activityStatus && activityRows.children.length) activityStatus.textContent = "";
+      } else if (mode === "live") {
+        for (const event of items) {
+          if (activitySeen.has(event.id)) continue;
+          activitySeen.add(event.id);
+          activityRows.prepend(renderActivityRow(event));
+        }
+        if (activityRows.firstElementChild) {
+          activityLatestId = Number(activityRows.firstElementChild.dataset.eventId);
+        }
+        if (activityStatus && activityRows.children.length) activityStatus.textContent = "";
+      }
+    } catch (error) {
+      if (activityStatus) activityStatus.textContent = error.message;
+    } finally {
+      activityBusy = false;
+      activityRows.setAttribute("aria-busy", "false");
+      if (loadOlderBtn) loadOlderBtn.disabled = false;
+    }
+  }
+
+  function refreshAll() {
+    void refresh();
+    void loadActivity({ mode: "live" });
+  }
+
   document.getElementById("refresh-queue").addEventListener("click", () => void refresh());
+  loadOlderBtn?.addEventListener("click", () => void loadActivity({ mode: "older" }));
   toggleBtn?.addEventListener("click", () => void control(toggleBtn.dataset.playerAction || "pause"));
   skipBtn?.addEventListener("click", () => void mutate("/queue/skip"));
   stopBtn?.addEventListener("click", () => void control("stop"));
   shuffleBtn?.addEventListener("click", () => void mutate("/queue/shuffle"));
   clearBtn?.addEventListener("click", () => void mutate("/queue/clear"));
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) void refresh();
+    if (!document.hidden) refreshAll();
   });
   void loadSettings();
   void refresh();
-  if (window.sashimiLive) window.sashimiLive(refresh);
-  else setInterval(() => void refresh(), 15000);
+  void loadActivity({ mode: "initial" });
+  if (window.sashimiLive) window.sashimiLive(refreshAll);
+  else setInterval(() => void refreshAll(), 15000);
 })();
