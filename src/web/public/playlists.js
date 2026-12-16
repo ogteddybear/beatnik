@@ -79,11 +79,19 @@
         "click",
         () => void mutate(remove, `/api/playlists/${playlist.id}`, "DELETE"),
       );
+      const actions = document.createElement("div");
+      actions.className = "d-flex flex-wrap gap-2 mb-3";
       const edit = document.createElement("a");
-      edit.className = "btn btn-outline-secondary mb-3 align-self-start";
+      edit.className = "btn btn-outline-secondary";
       edit.href = `/playlists/${playlist.id}`;
       edit.textContent = "Edit playlist";
-      cardBody.append(list, edit, form, remove);
+      const exportZip = document.createElement("a");
+      exportZip.className = "btn btn-outline-primary";
+      exportZip.href = `/api/playlists/${encodeURIComponent(playlist.id)}/export`;
+      exportZip.dataset.exportLink = "";
+      exportZip.textContent = "Export ZIP";
+      actions.append(edit, exportZip);
+      cardBody.append(list, actions, form, remove);
       card.append(header, cardBody);
       col.append(card);
       root.append(col);
@@ -110,6 +118,51 @@
     void mutate(event.currentTarget.querySelector("button"), "/api/playlists", "POST", {
       name: name.value,
     });
+  });
+  document.addEventListener("click", async (event) => {
+    const link = event.target?.closest?.("a[data-export-link]");
+    if (!link) return;
+    event.preventDefault();
+    if (link.dataset.exportChecking === "1") return;
+    const label = link.dataset.exportLabel || link.textContent;
+    link.dataset.exportLabel = label;
+    link.dataset.exportChecking = "1";
+    link.textContent = "Preparing export…";
+    try {
+      const response = await fetch(link.href, {
+        method: "HEAD",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (response.status === 200) {
+        window.clearTimeout(Number(link.dataset.exportTimer || 0));
+        link.dataset.exportTimer = String(
+          window.setTimeout(() => {
+            link.textContent = label;
+          }, 4000),
+        );
+        (window.sashimiNavigate || ((url) => { window.location.href = url; }))(link.href);
+        return;
+      }
+      link.textContent = label;
+      const body = (await response.text().catch(() => "")).trim();
+      if (status) {
+        status.textContent =
+          body ||
+          (response.status === 409
+            ? "An export is already in progress. Wait for it to finish or cancel it first."
+            : response.status === 400
+              ? "Nothing to export."
+              : response.status === 401
+                ? "Sign in again to export playlists."
+                : `Export failed (${response.status}).`);
+      }
+    } catch {
+      link.textContent = label;
+      if (status) status.textContent = "Could not start export. Refresh and try again.";
+    } finally {
+      delete link.dataset.exportChecking;
+    }
   });
   void refresh().catch((error) => {
     status.textContent = error.message;

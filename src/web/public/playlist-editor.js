@@ -63,8 +63,16 @@
       const title = document.createElement("span");
       title.className = "playlist-track-title";
       title.textContent = `${index + 1}. ${track.title}`;
+      const download = document.createElement("a");
+      download.className = "btn btn-sm btn-outline-secondary";
+      download.href = `${base}/tracks/${encodeURIComponent(track.playlistTrackId)}/download`;
+      download.dataset.exportLink = "";
+      download.textContent = "Download";
       if (readOnly) {
-        row.append(title);
+        const controls = document.createElement("div");
+        controls.className = "playlist-track-controls";
+        controls.append(download);
+        row.append(title, controls);
       } else {
         const handle = document.createElement("button");
         handle.type = "button";
@@ -77,6 +85,7 @@
         const controls = document.createElement("div");
         controls.className = "playlist-track-controls";
         controls.append(
+          download,
           button("↑", () => move(index, index - 1)),
           button("↓", () => move(index, index + 1)),
           button("Remove", () =>
@@ -180,6 +189,51 @@
       if (nameInput) nameInput.value = playlist.name;
     });
   }
+  document.addEventListener("click", async (event) => {
+    const link = event.target?.closest?.("a[data-export-link]");
+    if (!link) return;
+    event.preventDefault();
+    if (link.dataset.exportChecking === "1") return;
+    const label = link.dataset.exportLabel || link.textContent;
+    link.dataset.exportLabel = label;
+    link.dataset.exportChecking = "1";
+    link.textContent = "Preparing export…";
+    try {
+      const response = await fetch(link.href, {
+        method: "HEAD",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (response.status === 200) {
+        window.clearTimeout(Number(link.dataset.exportTimer || 0));
+        link.dataset.exportTimer = String(
+          window.setTimeout(() => {
+            link.textContent = label;
+          }, 4000),
+        );
+        (window.sashimiNavigate || ((url) => { window.location.href = url; }))(link.href);
+        return;
+      }
+      link.textContent = label;
+      const body = (await response.text().catch(() => "")).trim();
+      if (status) {
+        status.textContent =
+          body ||
+          (response.status === 409
+            ? "An export is already in progress. Wait for it to finish or cancel it first."
+            : response.status === 400
+              ? "Nothing to export."
+              : response.status === 401
+                ? "Sign in again to export playlists."
+                : `Export failed (${response.status}).`);
+      }
+    } catch {
+      link.textContent = label;
+      if (status) status.textContent = "Could not start export. Refresh and try again.";
+    } finally {
+      delete link.dataset.exportChecking;
+    }
+  });
   document.getElementById("editor-refresh")?.addEventListener("click", () => void load());
   void load();
 })();

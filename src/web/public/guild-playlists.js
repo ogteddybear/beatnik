@@ -1,8 +1,53 @@
 (() => {
+  const status = document.getElementById("guild-playlist-status");
+  document.addEventListener("click", async (event) => {
+    const link = event.target?.closest?.("a[data-export-link]");
+    if (!link) return;
+    event.preventDefault();
+    if (link.dataset.exportChecking === "1") return;
+    const label = link.dataset.exportLabel || link.textContent;
+    link.dataset.exportLabel = label;
+    link.dataset.exportChecking = "1";
+    link.textContent = "Preparing export…";
+    try {
+      const response = await fetch(link.href, {
+        method: "HEAD",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (response.status === 200) {
+        window.clearTimeout(Number(link.dataset.exportTimer || 0));
+        link.dataset.exportTimer = String(
+          window.setTimeout(() => {
+            link.textContent = label;
+          }, 4000),
+        );
+        (window.sashimiNavigate || ((url) => { window.location.href = url; }))(link.href);
+        return;
+      }
+      link.textContent = label;
+      const body = (await response.text().catch(() => "")).trim();
+      if (status) {
+        status.textContent =
+          body ||
+          (response.status === 409
+            ? "An export is already in progress. Wait for it to finish or cancel it first."
+            : response.status === 400
+              ? "Nothing to export."
+              : response.status === 401
+                ? "Sign in again to export playlists."
+                : `Export failed (${response.status}).`);
+      }
+    } catch {
+      link.textContent = label;
+      if (status) status.textContent = "Could not start export. Refresh and try again.";
+    } finally {
+      delete link.dataset.exportChecking;
+    }
+  });
   const { guildId } = document.body.dataset;
   const form = document.getElementById("create-guild-playlist");
   const input = document.getElementById("guild-playlist-name");
-  const status = document.getElementById("guild-playlist-status");
   if (!guildId || !form || !input) return;
   form.addEventListener("submit", async (event) => {
     event.preventDefault();

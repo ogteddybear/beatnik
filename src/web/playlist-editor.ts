@@ -10,7 +10,17 @@ import { providers } from "@/core/manager";
 import { getValidSpotifyAccessToken } from "@/providers/spotify/tokens";
 import express from "express";
 
-export function mountGuildPlaylistEditor(app: express.Express, auth: express.RequestHandler) {
+import {
+  type PlaylistExportDeps,
+  handlePlaylistZipExport,
+  handleSingleTrackDownload,
+} from "./playlist-export";
+
+export function mountGuildPlaylistEditor(
+  app: express.Express,
+  auth: express.RequestHandler,
+  exportDeps?: PlaylistExportDeps,
+) {
   const pagePath = "/dashboard/guilds/:guildId/playlists";
   const apiPath = "/api/dashboard/guilds/:guildId/playlists/:id";
   const paginate = 25;
@@ -64,6 +74,48 @@ export function mountGuildPlaylistEditor(app: express.Express, auth: express.Req
     const playlist = playlists.getView(guildId, Number(req.params.id));
     if (!playlist) return res.sendStatus(404);
     return res.render("playlist-editor", { playlist, guildId, ...res.locals.playlistViewer });
+  });
+  app.get(`${apiPath}/export`, auth, async (req, res) => {
+    const viewer = res.locals.playlistViewer as { userId?: string; username?: string } | undefined;
+    if (!viewer?.userId) return res.sendStatus(401);
+    const guildId = req.params.guildId;
+    if (typeof guildId !== "string") return res.sendStatus(404);
+    const playlistId = Number(req.params.id);
+    if (!Number.isSafeInteger(playlistId) || playlistId < 1) return res.sendStatus(404);
+    const playlist = playlists.getView(guildId, playlistId);
+    if (!playlist) return res.sendStatus(404);
+    return handlePlaylistZipExport(req, res, {
+      userId: viewer.userId,
+      playlistName: playlist.name,
+      tracks: playlist.tracks,
+      guildId,
+      readOnly: playlist.readOnly,
+      actor: { userId: viewer.userId, username: viewer.username ?? "" },
+      deps: exportDeps,
+    });
+  });
+  app.get(`${apiPath}/tracks/:trackId/download`, auth, async (req, res) => {
+    const viewer = res.locals.playlistViewer as { userId?: string; username?: string } | undefined;
+    if (!viewer?.userId) return res.sendStatus(401);
+    const guildId = req.params.guildId;
+    if (typeof guildId !== "string") return res.sendStatus(404);
+    const playlistId = Number(req.params.id);
+    const trackId = Number(req.params.trackId);
+    if (!Number.isSafeInteger(playlistId) || playlistId < 1 || !Number.isSafeInteger(trackId) || trackId < 1) {
+      return res.sendStatus(404);
+    }
+    const playlist = playlists.getView(guildId, playlistId);
+    if (!playlist) return res.sendStatus(404);
+    const track = playlist.tracks.find((entry) => entry.playlistTrackId === trackId);
+    if (!track) return res.sendStatus(404);
+    return handleSingleTrackDownload(req, res, {
+      userId: viewer.userId,
+      track,
+      guildId,
+      readOnly: playlist.readOnly,
+      actor: { userId: viewer.userId, username: viewer.username ?? "" },
+      deps: exportDeps,
+    });
   });
 
   const mutate = express.Router({ mergeParams: true });
@@ -216,6 +268,7 @@ export function mountPlaylistEditor(
   auth: express.RequestHandler,
   owner: (req: express.Request) => string | null,
   viewer?: (req: express.Request) => { username: string; avatarUrl: string } | null,
+  exportDeps?: PlaylistExportDeps,
 ) {
   app.get("/playlists/:id", auth, (req, res) => {
     const userId = owner(req);
@@ -227,6 +280,38 @@ export function mountPlaylistEditor(
       username: info?.username ?? "Your playlists",
       avatarUrl: info?.avatarUrl ?? "",
       isAdmin: userId === config.discord.ownerId,
+    });
+  });
+  app.get("/api/playlists/:id/export", auth, async (req, res) => {
+    const userId = owner(req);
+    if (!userId) return res.sendStatus(401);
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.sendStatus(404);
+    const playlist = userPlaylists.get(userId, id);
+    if (!playlist) return res.sendStatus(404);
+    return handlePlaylistZipExport(req, res, {
+      userId,
+      playlistName: playlist.name,
+      tracks: playlist.tracks,
+      deps: exportDeps,
+    });
+  });
+  app.get("/api/playlists/:id/tracks/:trackId/download", auth, async (req, res) => {
+    const userId = owner(req);
+    if (!userId) return res.sendStatus(401);
+    const id = Number(req.params.id);
+    const trackId = Number(req.params.trackId);
+    if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(trackId) || trackId < 1) {
+      return res.sendStatus(404);
+    }
+    const playlist = userPlaylists.get(userId, id);
+    if (!playlist) return res.sendStatus(404);
+    const track = playlist.tracks.find((entry) => entry.playlistTrackId === trackId);
+    if (!track) return res.sendStatus(404);
+    return handleSingleTrackDownload(req, res, {
+      userId,
+      track,
+      deps: exportDeps,
     });
   });
   app.get("/api/playlists/:id", auth, (req, res) => {
