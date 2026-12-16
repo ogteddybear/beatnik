@@ -3,8 +3,8 @@
     <h2 class="card-title h4 mb-0" id="infrastructure-heading"><i class="bi bi-cpu me-2" aria-hidden="true"></i>System health</h2>
   </div>
   <div class="card-body">
-    <div class="row g-4">
-      <div class="col-12 col-sm-6 col-xl-3">
+    <div class="row g-4 row-cols-1 row-cols-sm-2 row-cols-xl-5">
+      <div class="col">
         <h3 class="h6 text-body-secondary">Uptime</h3>
         <p class="mb-0" data-infra-uptime><%= infrastructure?.uptime ?? 'Unavailable' %></p>
       </div>
@@ -12,7 +12,7 @@
         const metric = infrastructure?.[key];
         const percentage = metric?.percentage;
       %>
-      <div class="col-12 col-sm-6 col-xl-3">
+      <div class="col">
         <h3 class="h6 text-body-secondary"><%= label %></h3>
         <p class="mb-1 <%= percentage == null ? 'text-body-secondary' : '' %>" data-infra-value="<%= key %>"><%= metric?.text ?? 'Unavailable' %></p>
         <div data-infra-meter="<%= key %>" <%= percentage == null ? 'hidden' : '' %>>
@@ -26,6 +26,17 @@
         </div>
       </div>
       <% } %>
+      <% const s3 = infrastructure?.s3;
+         const s3HasValue = typeof s3?.bytes === 'number';
+         const s3Text = s3HasValue ? (s3?.text ?? 'Unavailable') : 'Unavailable';
+         const s3Subtext = s3HasValue ? (s3?.subtext ?? null) : null;
+      %>
+      <div class="col">
+        <h3 class="h6 text-body-secondary">S3 Storage</h3>
+        <p class="mb-1 <%= !s3HasValue || !s3?.available ? 'text-body-secondary' : '' %>" data-infra-value="s3"><%= s3Text %></p>
+        <p class="small text-body-secondary mb-0" data-infra-subtext="s3" <%= s3Subtext ? '' : 'hidden' %>><%= s3Subtext ?? '' %></p>
+        <div data-infra-meter="s3" hidden></div>
+      </div>
     </div>
     <details class="small text-body-secondary mt-3"><summary>System details</summary><p class="mt-2 mb-0">CPU is a load-average estimate, not utilization. Load 1/5/15m:
       <span data-infra-load><%= infrastructure?.loadAverage ?? 'Unavailable' %></span> ·

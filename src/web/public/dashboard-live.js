@@ -597,6 +597,20 @@
       bar.className = `progress-bar ${percent > 90 ? "bg-danger" : "bg-primary"}`;
       bar.style.width = `${width}%`;
     }
+    const s3Value = panel.querySelector('[data-infra-value="s3"]');
+    if (s3Value) {
+      const s3 = data?.s3;
+      const hasValue = typeof s3?.bytes === "number";
+      s3Value.textContent = hasValue ? (s3.text ?? "Unavailable") : "Unavailable";
+      s3Value.classList.toggle("text-body-secondary", !hasValue || !s3?.available);
+      const s3Subtext = panel.querySelector('[data-infra-subtext="s3"]');
+      if (s3Subtext) {
+        s3Subtext.textContent = hasValue && s3.subtext ? s3.subtext : "";
+        s3Subtext.hidden = !(hasValue && s3.subtext);
+      }
+      const s3Meter = panel.querySelector('[data-infra-meter="s3"]');
+      if (s3Meter) s3Meter.hidden = true;
+    }
   }
 
   const guildId = document.body.dataset.guildId;

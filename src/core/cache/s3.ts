@@ -2,6 +2,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
   S3ServiceException,
@@ -109,4 +110,51 @@ export async function deleteObject(key: string): Promise<void> {
   await requireClient().send(new DeleteObjectCommand({ Bucket: bucketName, Key: key }), {
     abortSignal: AbortSignal.timeout(10_000),
   });
+}
+
+export interface S3BucketUsage {
+  bytes: number;
+  objects: number;
+}
+
+export interface S3ListClient {
+  send(
+    command: ListObjectsV2Command,
+    options?: { abortSignal?: AbortSignal },
+  ): Promise<{
+    Contents?: { Size?: number }[];
+    IsTruncated?: boolean;
+    NextContinuationToken?: string;
+  }>;
+}
+
+/**
+ * Sums total bytes and object count across the configured S3 bucket via ListObjectsV2.
+ * Note: S3 total can exceed DB-tracked usage (CacheObjects) due to orphaned objects or
+ * in-flight writes — intentionally reported as-is rather than reconciled against SQLite.
+ */
+export async function listBucketUsage(
+  client: S3ListClient = requireClient(),
+  bucket = bucketName,
+  signal?: AbortSignal,
+): Promise<S3BucketUsage> {
+  let continuationToken: string | undefined;
+  let bytes = 0;
+  let objects = 0;
+  do {
+    const response = await client.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        MaxKeys: 1000,
+        ContinuationToken: continuationToken,
+      }),
+      { abortSignal: signal ?? AbortSignal.timeout(10_000) },
+    );
+    for (const item of response.Contents ?? []) {
+      objects++;
+      bytes += item.Size ?? 0;
+    }
+    continuationToken = response.IsTruncated ? response.NextContinuationToken : undefined;
+  } while (continuationToken);
+  return { bytes, objects };
 }
