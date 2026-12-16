@@ -170,6 +170,7 @@ Items JSDOM cannot prove and that need a quick live-browser check post-deploy:
 - Bootstrap 5 delete-playlist modal backdrop/focus handling on `/dashboard/guilds/:id/playlists/:id`.
 - Webfont loading (`bootstrap-icons.woff2` served from `/static/vendor/bootstrap-icons/fonts/`) in the distroless Fly image.
 
-## Open Questions
+## Open Questions / Follow-Ups
 
-1. `PLAYER_ID` / YouTube SABR fallback: removal plan (`stream.ts`, `minter.ts`, `googlevideo`, `bgutils-js`, `jsdom`, `PLAYER_ID`, while keeping `youtubei.js` for metadata/search) is **on hold** pending a week of production traffic checking `[youtube] sabr-fallback triggered` in `fly logs` (entry instrumented in `src/providers/youtube/index.ts`). After a week, run `fly logs -a ogteddybear-beatnik | grep 'sabr-fallback triggered'` to decide on removal.
+1. **YouTube SABR fallback is load-bearing (keep)**: Per user report, `yt-dlp` failed on `https://www.youtube.com/watch?v=wIlm9vBCcZI` while the SABR/Innertube path succeeded via `https://music.youtube.com/watch?v=wIlm9vBCcZI` (recent Fly logs no longer retain the original incident lines after the `v74` rollout). Keep `youtubei.js` for metadata/search **and** keep `src/providers/youtube/stream.ts` + `src/providers/youtube/minter.ts` + `googlevideo` + `bgutils-js` + `jsdom` as the fallback. Keep `[youtube] sabr-fallback triggered reason=<...>` in `src/providers/youtube/index.ts` (commit `451142c`) for observability, not as a removal gate.
+2. **Follow-up (non-urgent)**: Since `yt-dlp` can fail on `youtube.com/watch?v=X` while succeeding on `music.youtube.com/watch?v=X`, consider having the YouTube stream/resolver path try a `music.youtube.com` URL variant in `yt-dlp` before falling back to SABR (reduces SABR fallback frequency without replacing SABR).
