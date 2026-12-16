@@ -373,6 +373,249 @@ test("export routes enforce auth/concurrency/400 empty, stream MP3s cleanly, and
   }
 });
 
+test("export routes emit GuildEvents summary only for completed guild/global exports, never personal or aborted", async () => {
+  const { db } = await import("../core/db/client");
+  const { playlists } = await import("../core/db/playlist");
+  const { userPlaylists } = await import("../core/db/user-playlists");
+  const { mountGuildPlaylistEditor, mountPlaylistEditor } = await import("./playlist-editor");
+  const { ExportSkipError } = await import("./playlist-export");
+
+  const makeTrack = (id: string, title: string, providerId = "soundcloud"): ProviderTrack => ({
+    id,
+    providerId,
+    title,
+    url: `https://soundcloud.com/artist/${id}`,
+    length: 120,
+    channelName: "Artist",
+    thumbnailUrl: "",
+    loudness: null,
+    playlistIdx: null,
+  });
+
+  const guildId = "guild-evt";
+  const emptyGuild = playlists.createEmpty(guildId, "Server Export", "Tester");
+  playlists.edit(guildId, emptyGuild.id, { track: makeTrack("g-ok", "Guild Ok") });
+  const guildWithBad = playlists.edit(guildId, emptyGuild.id, {
+    track: makeTrack("g-fail", "Guild Fail"),
+  });
+  assert(guildWithBad?.tracks[0]);
+  const guildTrackId = guildWithBad.tracks[0].playlistTrackId;
+
+  const guildFailOnly = playlists.createEmpty(guildId, "Fail Only", "Tester");
+  playlists.edit(guildId, guildFailOnly.id, { track: makeTrack("g-fail", "All Fail") });
+
+  db.prepare(
+    `INSERT INTO Playlist (id, url, title, authorName, lastUpdated, providerId, guild_id)
+     VALUES ('glob-evt-pl', '', 'Global Export', 'Admin', '2026-01-01', 'custom', 'global')`,
+  ).run();
+  const globPl = db
+    .prepare<[], { int_id: number }>("SELECT int_id FROM Playlist WHERE id = 'glob-evt-pl'")
+    .get();
+  assert(globPl);
+  db.prepare(
+    `INSERT INTO Track (id, url, title, thumbnailUrl, length, channelName, loudness, playlistId, playlistIdx, providerId)
+     VALUES ('glob-ok', 'https://soundcloud.com/artist/glob-ok', 'Global Ok', '', 90, 'GlobArtist', NULL, ?, 0, 'soundcloud')`,
+  ).run(globPl.int_id);
+  const globTrackRow = db
+    .prepare<[number], { int_id: number }>("SELECT int_id FROM Track WHERE playlistId = ?")
+    .get(globPl.int_id);
+  assert(globTrackRow);
+
+  const personalId = userPlaylists.create("userE", "Personal Mix", [
+    makeTrack("p-ok", "Personal Ok"),
+  ]);
+  const personalPl = userPlaylists.get("userE", personalId);
+  assert(personalPl?.tracks[0]);
+
+  let releaseAbortWait!: () => void;
+  let abortStarted!: () => void;
+  const abortWaitGate = new Promise<void>((r) => {
+    releaseAbortWait = r;
+  });
+  const abortStartedPromise = new Promise<void>((r) => {
+    abortStarted = r;
+  });
+
+  const deps = {
+    inFlightUsers: new Set<string>(),
+    resolveTrackAudio: async ({ track, signal }: { track: { id: string }; signal: AbortSignal }) => {
+      if (track.id === "g-fail") throw new ExportSkipError("download failed");
+      if (track.id === "hang-abort") {
+        abortStarted();
+        await new Promise<void>((resolve) => {
+          signal.addEventListener("abort", () => resolve(), { once: true });
+          void abortWaitGate.then(resolve);
+        });
+        throw new ExportSkipError("timeout");
+      }
+      return Readable.from([Buffer.from(`raw:${track.id}`)]);
+    },
+    transcodeToMp3: (input: Readable) => input,
+  };
+
+  const guildAbortPl = playlists.createEmpty(guildId, "Abort Pl", "Tester");
+  playlists.edit(guildId, guildAbortPl.id, { track: makeTrack("hang-abort", "Aborted Song") });
+
+  const app = express();
+  mountPlaylistEditor(
+    app,
+    (_req, _res, next) => next(),
+    (req) => req.get("X-User") ?? "userE",
+    undefined,
+    deps,
+  );
+  mountGuildPlaylistEditor(
+    app,
+    (req, res, next) => {
+      const user = req.get("X-User") ?? "userE";
+      res.locals.playlistViewer = { userId: user, username: `Name-${user}`, isAdmin: false };
+      next();
+    },
+    deps,
+  );
+
+  interface ExportRow {
+    id: number;
+    guild_id: string | null;
+    user_id: string | null;
+    username: string | null;
+    track_name: string | null;
+    metadata: string | null;
+  }
+  const latestId = () =>
+    db.prepare<[], { id: number | null }>("SELECT max(id) AS id FROM GuildEvents").get()?.id ?? 0;
+  const exportEventsSince = (afterId: number) =>
+    db
+      .prepare<[number], ExportRow>(
+        "SELECT id, guild_id, user_id, username, track_name, metadata FROM GuildEvents WHERE id > ? AND event_type = 'library' AND action = 'export' ORDER BY id",
+      )
+      .all(afterId);
+
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const addr = server.address();
+    assert(addr && typeof addr !== "string");
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    // 1. Guild ZIP export (1 ok, 1 skipped) -> 1 summary row
+    const mark1 = latestId();
+    const guildZip = await fetch(`${base}/api/dashboard/guilds/${guildId}/playlists/${emptyGuild.id}/export`, {
+      headers: { "X-User": "userE" },
+    });
+    assert.equal(guildZip.status, 200);
+    await guildZip.arrayBuffer();
+    const events1 = exportEventsSince(mark1);
+    assert.equal(events1.length, 1);
+    assert.equal(events1[0].guild_id, guildId);
+    assert.equal(events1[0].user_id, "userE");
+    assert.equal(events1[0].username, "Name-userE");
+    assert.equal(events1[0].track_name, null);
+    assert.deepEqual(JSON.parse(events1[0].metadata ?? "{}"), {
+      playlistId: emptyGuild.id,
+      playlistName: "Server Export",
+      scope: "guild",
+      format: "mp3",
+      mode: "zip",
+      tracks: 2,
+      exported: 1,
+      skipped: 1,
+    });
+
+    // 2. Guild single-track download -> 1 row with trackId + trackName
+    const mark2 = latestId();
+    const guildSingle = await fetch(
+      `${base}/api/dashboard/guilds/${guildId}/playlists/${emptyGuild.id}/tracks/${guildTrackId}/download`,
+      { headers: { "X-User": "userE" } },
+    );
+    assert.equal(guildSingle.status, 200);
+    await guildSingle.arrayBuffer();
+    const events2 = exportEventsSince(mark2);
+    assert.equal(events2.length, 1);
+    assert.equal(events2[0].track_name, "Guild Ok");
+    assert.deepEqual(JSON.parse(events2[0].metadata ?? "{}"), {
+      playlistId: emptyGuild.id,
+      playlistName: "Server Export",
+      scope: "guild",
+      format: "mp3",
+      mode: "single",
+      trackId: "g-ok",
+    });
+
+    // 3. Global read-only ZIP + single-track via viewing guild -> logged under viewing guild with scope: "global"
+    const mark3 = latestId();
+    const globalZip = await fetch(`${base}/api/dashboard/guilds/${guildId}/playlists/${globPl.int_id}/export`, {
+      headers: { "X-User": "userE" },
+    });
+    assert.equal(globalZip.status, 200);
+    await globalZip.arrayBuffer();
+    const globalSingle = await fetch(
+      `${base}/api/dashboard/guilds/${guildId}/playlists/${globPl.int_id}/tracks/${globTrackRow.int_id}/download`,
+      { headers: { "X-User": "userE" } },
+    );
+    assert.equal(globalSingle.status, 200);
+    await globalSingle.arrayBuffer();
+    const events3 = exportEventsSince(mark3);
+    assert.equal(events3.length, 2);
+    assert.deepEqual(JSON.parse(events3[0].metadata ?? "{}"), {
+      playlistId: globPl.int_id,
+      playlistName: "Global Export",
+      scope: "global",
+      format: "mp3",
+      mode: "zip",
+      tracks: 1,
+      exported: 1,
+      skipped: 0,
+    });
+    assert.equal(events3[1].track_name, "Global Ok");
+    assert.deepEqual(JSON.parse(events3[1].metadata ?? "{}"), {
+      playlistId: globPl.int_id,
+      playlistName: "Global Export",
+      scope: "global",
+      format: "mp3",
+      mode: "single",
+      trackId: "glob-ok",
+    });
+
+    // 4. Personal ZIP + single-track -> operational log only, zero GuildEvents rows
+    const mark4 = latestId();
+    const personalZip = await fetch(`${base}/api/playlists/${personalId}/export`, {
+      headers: { "X-User": "userE" },
+    });
+    assert.equal(personalZip.status, 200);
+    await personalZip.arrayBuffer();
+    const personalSingle = await fetch(
+      `${base}/api/playlists/${personalId}/tracks/${personalPl.tracks[0].playlistTrackId}/download`,
+      { headers: { "X-User": "userE" } },
+    );
+    assert.equal(personalSingle.status, 200);
+    await personalSingle.arrayBuffer();
+    assert.equal(exportEventsSince(mark4).length, 0);
+
+    // 5. Failed (400) & client-aborted guild exports -> zero GuildEvents rows
+    const mark5 = latestId();
+    const failedGuild = await fetch(
+      `${base}/api/dashboard/guilds/${guildId}/playlists/${guildFailOnly.id}/export`,
+      { headers: { "X-User": "userE" } },
+    );
+    assert.equal(failedGuild.status, 400);
+
+    const abortController = new AbortController();
+    const abortedPromise = fetch(
+      `${base}/api/dashboard/guilds/${guildId}/playlists/${guildAbortPl.id}/export`,
+      { headers: { "X-User": "userE" }, signal: abortController.signal },
+    ).catch(() => null);
+    await abortStartedPromise;
+    abortController.abort();
+    await abortedPromise;
+    releaseAbortWait();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(exportEventsSince(mark5).length, 0);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
 test("defaultResolveTrackAudio handles guild quota, guild caching, read-only global pass-through, personal pass-through, and timeouts", async () => {
   const { setGuildStorageLimit } = await import("../core/db/guild-settings");
   const { providers } = await import("../core/manager");

@@ -223,6 +223,13 @@ function safeEventDetails(metadata: string | null): string {
       "service",
       "trackId",
       "playlistId",
+      "playlistName",
+      "scope",
+      "format",
+      "mode",
+      "tracks",
+      "exported",
+      "skipped",
       "providerId",
       "command",
       "count",
@@ -241,7 +248,17 @@ function safeEventDetails(metadata: string | null): string {
         return [];
       const entry = (value as Record<string, unknown>)[field];
       return (typeof entry === "string" && entry.length <= 128) ||
-        (["count", "libraryRecordId", "percent", "previous", "removedCount"].includes(field) &&
+        ([
+          "count",
+          "libraryRecordId",
+          "percent",
+          "previous",
+          "removedCount",
+          "playlistId",
+          "tracks",
+          "exported",
+          "skipped",
+        ].includes(field) &&
           typeof entry === "number" &&
           Number.isSafeInteger(entry))
         ? [field === "station" || field === "service" ? `${entry}` : `${field}: ${entry}`]

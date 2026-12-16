@@ -6,6 +6,7 @@ import { isProviderEnabled } from "@/core/db/bot-settings";
 import { logEvent } from "@/core/db/guild-events";
 import { getGuildStorageLimit } from "@/core/db/guild-settings";
 import { providers } from "@/core/manager";
+import { log } from "@/shared";
 import { ZipArchive } from "archiver";
 import type express from "express";
 import { spawn } from "node:child_process";
@@ -49,6 +50,7 @@ export interface TrackAudioParams {
   actor?: LibraryActor;
   signal: AbortSignal;
   downloadTimeoutMs?: number;
+  onResolvedSource?: (source: "cache" | "download") => void;
 }
 
 export type ResolveTrackAudioFn = (params: TrackAudioParams) => Promise<Readable>;
@@ -175,6 +177,7 @@ export async function defaultResolveTrackAudio({
   actor,
   signal,
   downloadTimeoutMs = EXPORT_DOWNLOAD_TIMEOUT_MS,
+  onResolvedSource,
 }: TrackAudioParams): Promise<Readable> {
   const lookupProvider = () => {
     const provider = providers.find((entry) => entry.id === track.providerId);
@@ -186,7 +189,10 @@ export async function defaultResolveTrackAudio({
 
   if (guildId && !readOnly) {
     const cached = await getCachedStream(guildId, track.id);
-    if (cached) return cached;
+    if (cached) {
+      onResolvedSource?.("cache");
+      return cached;
+    }
 
     const provider = lookupProvider();
     if ((await calculateGuildStorage(guildId)) >= getGuildStorageLimit(guildId)) {
@@ -243,6 +249,7 @@ export async function defaultResolveTrackAudio({
     if (quotaExceeded) throw new ExportSkipError("quota exceeded");
     const saved = await getCachedStream(guildId, track.id);
     if (!saved) throw new ExportSkipError("download failed");
+    onResolvedSource?.("download");
     return saved;
   }
 
@@ -250,22 +257,32 @@ export async function defaultResolveTrackAudio({
   // charging the viewing guild's quota (matches personal playlists; the viewing
   // guild didn't request those tracks to be cached).
   const cached = await getCachedStream(guildId ?? "global", track.id);
-  if (cached) return cached;
+  if (cached) {
+    onResolvedSource?.("cache");
+    return cached;
+  }
 
   const provider = lookupProvider();
-  return runWithLinkedTimeout(signal, downloadTimeoutMs, "export_download", async (dlSignal) => {
-    try {
-      return await awaitDownload(
-        provider.getStream(track.id, dlSignal),
-        dlSignal,
-        "export_download",
-        (late) => late.destroy(),
-      );
-    } catch (err) {
-      if (err instanceof DownloadTimeoutError) throw err;
-      throw new ExportSkipError("download failed");
-    }
-  });
+  const stream = await runWithLinkedTimeout(
+    signal,
+    downloadTimeoutMs,
+    "export_download",
+    async (dlSignal) => {
+      try {
+        return await awaitDownload(
+          provider.getStream(track.id, dlSignal),
+          dlSignal,
+          "export_download",
+          (late) => late.destroy(),
+        );
+      } catch (err) {
+        if (err instanceof DownloadTimeoutError) throw err;
+        throw new ExportSkipError("download failed");
+      }
+    },
+  );
+  onResolvedSource?.("download");
+  return stream;
 }
 
 function resolveFfmpegPath(): string {
@@ -466,6 +483,33 @@ function classifySkipError(err: unknown): ExportSkipReason {
   return err instanceof ExportSkipError ? err.reason : "download failed";
 }
 
+function exportScope(guildId?: string, readOnly?: boolean): "guild" | "global" | "personal" {
+  return guildId ? (readOnly ? "global" : "guild") : "personal";
+}
+
+function logExportTrack(
+  playlistRef: string,
+  track: ExportTrack,
+  source: "cache" | "download",
+  outcome: "ok" | ExportSkipReason,
+): void {
+  const result = outcome === "ok" ? "ok" : `skip:${outcome}`;
+  log({
+    component: "WEB",
+    name: "EXPORT",
+    level: outcome === "ok" ? undefined : "WARN",
+    message: `[export] playlist=${playlistRef} track=${track.id} provider=${track.providerId} source=${source} result=${result}`,
+  });
+}
+
+function recordExportEvent(opts: Parameters<typeof logEvent>[0]): void {
+  try {
+    logEvent(opts);
+  } catch {
+    console.error("Unable to record library export event.");
+  }
+}
+
 function resolveDeps(deps?: PlaylistExportDeps) {
   return {
     resolveTrackAudio: deps?.resolveTrackAudio ?? defaultResolveTrackAudio,
@@ -481,6 +525,7 @@ export async function handlePlaylistZipExport(
   res: express.Response,
   options: {
     userId: string;
+    playlistId?: number;
     playlistName: string;
     tracks: ExportTrack[];
     guildId?: string;
@@ -506,19 +551,31 @@ export async function handlePlaylistZipExport(
   req.setTimeout(0);
   res.setTimeout(0);
 
+  const scope = exportScope(options.guildId, options.readOnly);
+  const playlistRef = options.playlistId !== undefined ? String(options.playlistId) : "unknown";
+  log({
+    component: "WEB",
+    name: "EXPORT",
+    message: `[export] start mode=zip scope=${scope} playlist=${playlistRef} tracks=${options.tracks.length}`,
+  });
+
   const controller = new AbortController();
-  const onClose = () => controller.abort();
+  // Node emits 'close' even after a normal finish; only abort on early disconnect.
+  const onClose = () => {
+    if (!res.writableFinished) controller.abort();
+  };
   res.once("close", onClose);
 
   try {
     const skipped: SkippedExportTrack[] = [];
     const usedNames = new Set<string>();
-    let firstEntry: { stream: Readable; name: string } | undefined;
+    let firstEntry: { stream: Readable; name: string; track: ExportTrack; source: "cache" | "download" } | undefined;
     let nextIndex = 0;
 
     for (; nextIndex < options.tracks.length; nextIndex++) {
       if (controller.signal.aborted) return;
       const track = options.tracks[nextIndex];
+      let source: "cache" | "download" = "download";
       try {
         const stream = await prepareTrackMp3(
           {
@@ -527,25 +584,44 @@ export async function handlePlaylistZipExport(
             track,
             actor: options.actor,
             signal: controller.signal,
+            onResolvedSource: (resolvedSource) => {
+              source = resolvedSource;
+            },
           },
           resolved,
         );
         const name = dedupeEntryName(sanitizeFilename(track.title, track.id), ".mp3", usedNames);
-        firstEntry = { stream, name };
+        firstEntry = { stream, name, track, source };
         nextIndex++;
         break;
       } catch (err) {
         if (controller.signal.aborted) return;
+        const reason = classifySkipError(err);
+        logExportTrack(playlistRef, track, source, reason);
         skipped.push({
           position: nextIndex + 1,
           title: track.title || track.id,
-          reason: classifySkipError(err),
+          reason,
         });
       }
     }
 
     if (!firstEntry) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        log({
+          component: "WEB",
+          name: "EXPORT",
+          level: "WARN",
+          message: `[export] aborted mode=zip scope=${scope} playlist=${playlistRef} tracks=${options.tracks.length} exported=0 skipped=${skipped.length}`,
+        });
+        return;
+      }
+      log({
+        component: "WEB",
+        name: "EXPORT",
+        level: "WARN",
+        message: `[export] done mode=zip scope=${scope} playlist=${playlistRef} tracks=${options.tracks.length} exported=0 skipped=${skipped.length}`,
+      });
       return res.status(400).type("text/plain").send("Nothing to export.");
     }
 
@@ -571,15 +647,19 @@ export async function handlePlaylistZipExport(
     const responseDone = finished(res).catch(() => undefined);
     archive.pipe(res);
 
+    let exportedCount = 0;
     try {
       const firstDone = finished(firstEntry.stream);
       archive.append(firstEntry.stream, { name: firstEntry.name, store: true });
       await firstDone;
       activeEntryStream = undefined;
+      exportedCount++;
+      logExportTrack(playlistRef, firstEntry.track, firstEntry.source, "ok");
 
       for (; nextIndex < options.tracks.length; nextIndex++) {
         if (controller.signal.aborted) break;
         const track = options.tracks[nextIndex];
+        let source: "cache" | "download" = "download";
         let stream: Readable;
         try {
           stream = await prepareTrackMp3(
@@ -589,15 +669,20 @@ export async function handlePlaylistZipExport(
               track,
               actor: options.actor,
               signal: controller.signal,
+              onResolvedSource: (resolvedSource) => {
+                source = resolvedSource;
+              },
             },
             resolved,
           );
         } catch (err) {
           if (controller.signal.aborted) break;
+          const reason = classifySkipError(err);
+          logExportTrack(playlistRef, track, source, reason);
           skipped.push({
             position: nextIndex + 1,
             title: track.title || track.id,
-            reason: classifySkipError(err),
+            reason,
           });
           continue;
         }
@@ -607,6 +692,8 @@ export async function handlePlaylistZipExport(
         archive.append(stream, { name: entryName, store: true });
         await entryDone;
         activeEntryStream = undefined;
+        exportedCount++;
+        logExportTrack(playlistRef, track, source, "ok");
       }
 
       if (!controller.signal.aborted && !archiveError) {
@@ -619,10 +706,50 @@ export async function handlePlaylistZipExport(
         await archive.finalize();
         await responseDone;
       }
+
+      if (!controller.signal.aborted && !archiveError) {
+        log({
+          component: "WEB",
+          name: "EXPORT",
+          message: `[export] done mode=zip scope=${scope} playlist=${playlistRef} tracks=${options.tracks.length} exported=${exportedCount} skipped=${skipped.length}`,
+        });
+        if (options.guildId) {
+          recordExportEvent({
+            guildId: options.guildId,
+            userId: options.actor?.userId ?? options.userId,
+            username: options.actor?.username,
+            eventType: "library",
+            action: "export",
+            metadata: {
+              ...(options.playlistId !== undefined ? { playlistId: options.playlistId } : {}),
+              playlistName: options.playlistName,
+              scope: scope === "global" ? "global" : "guild",
+              format: "mp3",
+              mode: "zip",
+              tracks: options.tracks.length,
+              exported: exportedCount,
+              skipped: skipped.length,
+            },
+          });
+        }
+      } else {
+        log({
+          component: "WEB",
+          name: "EXPORT",
+          level: "WARN",
+          message: `[export] aborted mode=zip scope=${scope} playlist=${playlistRef} tracks=${options.tracks.length} exported=${exportedCount} skipped=${skipped.length}`,
+        });
+      }
     } finally {
       controller.signal.removeEventListener("abort", onAbortArchive);
     }
   } catch {
+    log({
+      component: "WEB",
+      name: "EXPORT",
+      level: "WARN",
+      message: `[export] ${controller.signal.aborted ? "aborted" : "failed"} mode=zip scope=${scope} playlist=${playlistRef}`,
+    });
     if (!res.headersSent) {
       res.status(502).type("text/plain").send("Export failed.");
     } else if (!res.destroyed) {
@@ -639,6 +766,8 @@ export async function handleSingleTrackDownload(
   res: express.Response,
   options: {
     userId: string;
+    playlistId?: number;
+    playlistName?: string;
     track: ExportTrack;
     guildId?: string;
     readOnly?: boolean;
@@ -660,8 +789,14 @@ export async function handleSingleTrackDownload(
   req.setTimeout(0);
   res.setTimeout(0);
 
+  const scope = exportScope(options.guildId, options.readOnly);
+  const playlistRef = options.playlistId !== undefined ? String(options.playlistId) : "unknown";
+  let source: "cache" | "download" = "download";
+
   const controller = new AbortController();
-  const onClose = () => controller.abort();
+  const onClose = () => {
+    if (!res.writableFinished) controller.abort();
+  };
   res.once("close", onClose);
 
   try {
@@ -674,12 +809,16 @@ export async function handleSingleTrackDownload(
           track: options.track,
           actor: options.actor,
           signal: controller.signal,
+          onResolvedSource: (resolvedSource) => {
+            source = resolvedSource;
+          },
         },
         resolved,
       );
     } catch (err) {
       if (controller.signal.aborted) return;
       const reason = classifySkipError(err);
+      logExportTrack(playlistRef, options.track, source, reason);
       const status = reason === "quota exceeded" ? 507 : reason === "timeout" ? 504 : 502;
       return res.status(status).type("text/plain").send(`Unable to export track (${reason}).`);
     }
@@ -690,9 +829,40 @@ export async function handleSingleTrackDownload(
     res.setHeader("Content-Disposition", contentDisposition(filename));
     res.setHeader("X-Content-Type-Options", "nosniff");
 
+    let pipelineSucceeded = true;
     await pipeline(mp3, res, { signal: controller.signal }).catch(() => {
+      pipelineSucceeded = false;
       if (!res.destroyed) res.destroy();
     });
+
+    if (pipelineSucceeded && !controller.signal.aborted) {
+      logExportTrack(playlistRef, options.track, source, "ok");
+      if (options.guildId) {
+        recordExportEvent({
+          guildId: options.guildId,
+          userId: options.actor?.userId ?? options.userId,
+          username: options.actor?.username,
+          eventType: "library",
+          action: "export",
+          trackId: options.track.id,
+          trackName: options.track.title,
+          metadata: {
+            ...(options.playlistId !== undefined ? { playlistId: options.playlistId } : {}),
+            ...(options.playlistName ? { playlistName: options.playlistName } : {}),
+            scope: scope === "global" ? "global" : "guild",
+            format: "mp3",
+            mode: "single",
+          },
+        });
+      }
+    } else {
+      log({
+        component: "WEB",
+        name: "EXPORT",
+        level: "WARN",
+        message: `[export] aborted mode=single scope=${scope} playlist=${playlistRef} track=${options.track.id}`,
+      });
+    }
   } finally {
     res.off("close", onClose);
     resolved.inFlightUsers.delete(options.userId);

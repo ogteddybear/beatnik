@@ -22,6 +22,12 @@ type LogOptions = {
       /** The core subsystem emitting the log. */
       name: "PLAYER" | "QUEUE" | "CACHE" | "DB";
     }
+  | {
+      /** The web layer emitting the log. */
+      component: "WEB";
+      /** The web subsystem e.g. `"EXPORT"`. */
+      name: string;
+    }
 );
 
 export function log(options: LogOptions) {

@@ -627,10 +627,13 @@
       event.details,
     ].entries()) {
       const cell = document.createElement("td");
-      if (index === 2 || (index === 3 && event.action === "download")) {
+      if (
+        index === 2 ||
+        (index === 3 && (event.action === "download" || event.action === "export"))
+      ) {
         const badge = document.createElement("span");
         badge.className = "event-badge";
-        badge.dataset.kind = index === 2 ? event.eventType : "download";
+        badge.dataset.kind = index === 2 ? event.eventType : event.action;
         badge.textContent = value;
         cell.append(badge);
       } else if (index === 4 && typeof event.metadataHtml === "string") {

@@ -3,6 +3,7 @@ import {
   awaitDownload,
   checkDownloadSignal,
 } from "@/core/cache/download-timeout";
+import { log } from "@/shared";
 import SoundCloud, { type Track, type User } from "@zibot/scdl";
 import { Readable } from "node:stream";
 
@@ -192,10 +193,29 @@ export class SoundCloudProvider implements Provider {
         stream.destroy();
         throw new DownloadTimeoutError("soundcloud_stream");
       }
+      log({
+        component: "PROVIDER",
+        name: PROVIDER_ID,
+        message: `soundcloud:${id}: stream via scdl`,
+      });
       return stream;
     } catch (error) {
       deadline.removeEventListener("abort", forwardAbort);
       controller.abort();
+      const detail =
+        error instanceof DownloadTimeoutError || deadline.aborted
+          ? "timeout"
+          : error instanceof SoundCloudStreamUnavailableError
+            ? "unavailable"
+            : error instanceof Error && error.message.trim()
+              ? error.message.replace(/\s+/g, " ").trim().slice(0, 160)
+              : "unknown error";
+      log({
+        component: "PROVIDER",
+        name: PROVIDER_ID,
+        level: "WARN",
+        message: `soundcloud:${id}: stream failed (${detail})`,
+      });
       if (error instanceof DownloadTimeoutError || deadline.aborted)
         throw new DownloadTimeoutError("soundcloud_stream");
       throw new SoundCloudStreamUnavailableError();

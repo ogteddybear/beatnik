@@ -936,7 +936,8 @@ a.server-card-title:hover {
   color: var(--warning);
   background: var(--warning-surface);
 }
-.event-badge[data-kind="download"] {
+.event-badge[data-kind="download"],
+.event-badge[data-kind="export"] {
   color: var(--success);
   background: var(--success-surface);
 }

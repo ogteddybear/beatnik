@@ -70,3 +70,35 @@ test("event metadata partial escapes content and prioritizes the error in the pr
   );
   assert.match(document.querySelector("a")?.href ?? "", /^https:\/\/www\.youtube\.com\/results\?/);
 });
+
+test("event metadata allowlist retains playlist export summary fields", async () => {
+  const metadata = parseEventMetadata(
+    JSON.stringify({
+      playlistId: 8,
+      playlistName: "Awww yeeee",
+      scope: "guild",
+      format: "mp3",
+      mode: "zip",
+      tracks: 28,
+      exported: 27,
+      skipped: 1,
+    }),
+  );
+  const byKey = Object.fromEntries(metadata.map((entry) => [entry.key, entry]));
+  assert.equal(byKey.playlistName.label, "Playlist Name");
+  assert.equal(byKey.playlistName.displayValue, "Awww yeeee");
+  assert.equal(byKey.scope.displayValue, "guild");
+  assert.equal(byKey.format.displayValue, "mp3");
+  assert.equal(byKey.mode.displayValue, "zip");
+  assert.equal(byKey.tracks.displayValue, "28");
+  assert.equal(byKey.exported.displayValue, "27");
+  assert.equal(byKey.skipped.displayValue, "1");
+
+  const html = await ejs.renderFile("src/web/views/event-metadata.ejs", {
+    metadata,
+    detailsId: "activity-details-export",
+  });
+  const { document } = new JSDOM(html).window;
+  assert.match(document.body.textContent ?? "", /Awww yeeee/);
+  assert.equal(document.querySelector("[data-bs-toggle=collapse]")?.textContent, "Show all (8)");
+});

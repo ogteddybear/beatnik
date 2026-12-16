@@ -86,6 +86,7 @@ export function mountGuildPlaylistEditor(
     if (!playlist) return res.sendStatus(404);
     return handlePlaylistZipExport(req, res, {
       userId: viewer.userId,
+      playlistId,
       playlistName: playlist.name,
       tracks: playlist.tracks,
       guildId,
@@ -110,6 +111,8 @@ export function mountGuildPlaylistEditor(
     if (!track) return res.sendStatus(404);
     return handleSingleTrackDownload(req, res, {
       userId: viewer.userId,
+      playlistId,
+      playlistName: playlist.name,
       track,
       guildId,
       readOnly: playlist.readOnly,
@@ -291,6 +294,7 @@ export function mountPlaylistEditor(
     if (!playlist) return res.sendStatus(404);
     return handlePlaylistZipExport(req, res, {
       userId,
+      playlistId: id,
       playlistName: playlist.name,
       tracks: playlist.tracks,
       deps: exportDeps,
@@ -310,6 +314,8 @@ export function mountPlaylistEditor(
     if (!track) return res.sendStatus(404);
     return handleSingleTrackDownload(req, res, {
       userId,
+      playlistId: id,
+      playlistName: playlist.name,
       track,
       deps: exportDeps,
     });
