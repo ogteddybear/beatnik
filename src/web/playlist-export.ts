@@ -496,6 +496,12 @@ export async function handlePlaylistZipExport(
       .type("text/plain")
       .send("An export is already in progress. Wait for it to finish or cancel it first.");
   }
+  if (req.method === "HEAD") {
+    if (options.tracks.length === 0) {
+      return res.status(400).type("text/plain").send("Nothing to export.");
+    }
+    return res.sendStatus(200);
+  }
   resolved.inFlightUsers.add(options.userId);
   req.setTimeout(0);
   res.setTimeout(0);
@@ -646,6 +652,9 @@ export async function handleSingleTrackDownload(
       .status(409)
       .type("text/plain")
       .send("An export is already in progress. Wait for it to finish or cancel it first.");
+  }
+  if (req.method === "HEAD") {
+    return res.sendStatus(200);
   }
   resolved.inFlightUsers.add(options.userId);
   req.setTimeout(0);

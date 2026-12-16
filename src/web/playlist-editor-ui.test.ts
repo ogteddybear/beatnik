@@ -22,8 +22,19 @@ test("playlist editor safely renders tracks and wires rename, search, add, delet
     },
   });
   const calls: { url: string; method: string; body: unknown }[] = [];
+  let headExportStatus = 200;
+  let navigatedTo = "";
+  Object.assign(window, {
+    sashimiNavigate: (target: string) => {
+      navigatedTo = target;
+    },
+  });
   window.fetch = async (url, options) => {
     const method = options?.method ?? "GET";
+    if (method === "HEAD") {
+      calls.push({ url: String(url), method, body: null });
+      return new Response(null, { status: headExportStatus });
+    }
     assert.equal(new Headers(options?.headers).get("X-Sashimi-Request"), "playlists");
     calls.push({
       url: String(url),
@@ -55,6 +66,29 @@ test("playlist editor safely renders tracks and wires rename, search, add, delet
     await flush();
     assert.equal(window.document.querySelectorAll("#editor-tracks li").length, 2);
     assert.equal(window.document.querySelector("#editor-tracks script"), null);
+    const zipLink = window.document.getElementById("export-playlist-zip");
+    assert.equal(zipLink?.getAttribute("href"), "/api/playlists/1/export");
+    const dlLinks = [...window.document.querySelectorAll("#editor-tracks a[data-export-link]")].map(
+      (a) => a.getAttribute("href"),
+    );
+    assert.deepEqual(dlLinks, [
+      "/api/playlists/1/tracks/10/download",
+      "/api/playlists/1/tracks/11/download",
+    ]);
+    zipLink?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+    await flush();
+    assert.equal(zipLink?.textContent, "Preparing export…");
+    assert.equal(navigatedTo, "https://sashimi.example/api/playlists/1/export");
+    navigatedTo = "";
+    headExportStatus = 409;
+    zipLink?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+    await flush();
+    assert.equal(navigatedTo, "");
+    assert.equal(zipLink?.textContent, "Export as ZIP");
+    assert.match(
+      window.document.getElementById("editor-status")?.textContent ?? "",
+      /already in progress/,
+    );
     submit("rename-playlist");
     await flush();
     assert(calls.some((call) => call.method === "PUT"));
@@ -158,7 +192,17 @@ test("server playlist editor gates refresh on sourceUrl, uses BS5 delete modal, 
     refreshBtn.click();
     await flush();
     assert(calls.some((c) => c.method === "POST" && c.url.endsWith("/refresh")));
+    assert.equal(
+      sourcedDom.window.document.getElementById("export-playlist-zip")?.getAttribute("href"),
+      "/api/dashboard/guilds/g1/playlists/6/export",
+    );
     assert.match(sourcedDom.window.document.querySelector("#editor-tracks")?.textContent ?? "", /Refreshed/);
+    assert.equal(
+      sourcedDom.window.document
+        .querySelector("#editor-tracks a[data-export-link]")
+        ?.getAttribute("href"),
+      "/api/dashboard/guilds/g1/playlists/6/tracks/1/download",
+    );
     const confirmBtn = sourcedDom.window.document.getElementById("confirm-delete-playlist");
     assert(confirmBtn);
     confirmBtn.click();
@@ -210,6 +254,16 @@ test("server playlist editor gates refresh on sourceUrl, uses BS5 delete modal, 
     await flush();
     assert.equal(globalDom.window.document.querySelectorAll("#editor-tracks li").length, 1);
     assert.equal(globalDom.window.document.querySelectorAll("#editor-tracks button").length, 0);
+    assert.equal(
+      globalDom.window.document.getElementById("export-playlist-zip")?.getAttribute("href"),
+      "/api/dashboard/guilds/g1/playlists/7/export",
+    );
+    assert.equal(
+      globalDom.window.document
+        .querySelector("#editor-tracks a[data-export-link]")
+        ?.getAttribute("href"),
+      "/api/dashboard/guilds/g1/playlists/7/tracks/20/download",
+    );
   } finally {
     globalDom.window.close();
   }
@@ -231,7 +285,9 @@ test("server playlist editor gates refresh on sourceUrl, uses BS5 delete modal, 
     url: "https://sashimi.example",
   });
   let createCall: { url: string; body: unknown } | undefined;
+  let headStatus = 409;
   listDom.window.fetch = async (url, options) => {
+    if (options?.method === "HEAD") return new Response(null, { status: headStatus });
     createCall = {
       url: String(url),
       body: options?.body ? JSON.parse(String(options.body)) : null,
@@ -247,7 +303,31 @@ test("server playlist editor gates refresh on sourceUrl, uses BS5 delete modal, 
   try {
     assert.match(listDom.window.document.body.textContent ?? "", /Shared Mix/);
     assert.match(listDom.window.document.body.textContent ?? "", /Read-only/);
+    const exportLinks = [...listDom.window.document.querySelectorAll("a[data-export-link]")];
+    assert.deepEqual(
+      exportLinks.map((link) => link.getAttribute("href")),
+      [
+        "/api/dashboard/guilds/g1/playlists/5/export",
+        "/api/dashboard/guilds/g1/playlists/7/export",
+      ],
+    );
     listDom.window.eval(await readFile("src/web/public/guild-playlists.js", "utf8"));
+    exportLinks[0]?.dispatchEvent(
+      new listDom.window.MouseEvent("click", { bubbles: true, cancelable: true }),
+    );
+    await flush();
+    assert.equal(createdRedirect, "");
+    assert.match(
+      listDom.window.document.getElementById("guild-playlist-status")?.textContent ?? "",
+      /already in progress/,
+    );
+    headStatus = 200;
+    exportLinks[1]?.dispatchEvent(
+      new listDom.window.MouseEvent("click", { bubbles: true, cancelable: true }),
+    );
+    await flush();
+    assert.equal(createdRedirect, "https://sashimi.example/api/dashboard/guilds/g1/playlists/7/export");
+    createdRedirect = "";
     const input = listDom.window.document.querySelector<HTMLInputElement>("#guild-playlist-name");
     assert(input);
     input.value = "Friday Mix";

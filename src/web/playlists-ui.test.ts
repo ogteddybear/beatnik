@@ -16,6 +16,13 @@ test("playlist page creates, lists, adds and deletes without rendering untrusted
   let items = [
     { id: 1, name: "<script>Playlist</script>", tracks: [{ title: "<b>Song</b>", length: 90 }] },
   ];
+  let headStatus = 400;
+  let navigatedTo = "";
+  Object.assign(window, {
+    sashimiNavigate: (target: string) => {
+      navigatedTo = target;
+    },
+  });
   window.fetch = async (url, options) => {
     const method = options?.method ?? "GET";
     requests.push({
@@ -23,6 +30,7 @@ test("playlist page creates, lists, adds and deletes without rendering untrusted
       method,
       body: options?.body ? JSON.parse(String(options.body)) : null,
     });
+    if (method === "HEAD") return new Response(null, { status: headStatus });
     if (method !== "GET")
       assert.equal(new Headers(options?.headers).get("X-Sashimi-Request"), "playlists");
     if (method === "DELETE") {
@@ -40,6 +48,16 @@ test("playlist page creates, lists, adds and deletes without rendering untrusted
       "<script>Playlist</script>",
     );
     assert.equal(window.document.querySelector("#playlists b"), null);
+    const exportLink = window.document.querySelector("#playlists a[data-export-link]");
+    assert.equal(exportLink?.getAttribute("href"), "/api/playlists/1/export");
+    exportLink?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+    await flush();
+    assert.equal(navigatedTo, "");
+    assert.equal(window.document.getElementById("playlist-status")?.textContent, "Nothing to export.");
+    headStatus = 200;
+    exportLink?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+    await flush();
+    assert.equal(navigatedTo, "https://sashimi.example/api/playlists/1/export");
     const input = window.document.querySelector<HTMLInputElement>("#playlist-name");
     assert(input);
     input.value = "New";

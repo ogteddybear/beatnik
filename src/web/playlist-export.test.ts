@@ -232,7 +232,24 @@ test("export routes enforce auth/concurrency/400 empty, stream MP3s cleanly, and
     );
     assert.equal(forbiddenGuild.status, 403);
 
-    // 2. Empty & all-fail -> 400 plain-text "Nothing to export."
+    // 2. Empty & all-fail -> 400 plain-text "Nothing to export.", plus HEAD preflight checks
+    const headEmpty = await fetch(`${base}/api/playlists/${personalEmptyId}/export`, {
+      method: "HEAD",
+      headers: { "X-User": "userA" },
+    });
+    assert.equal(headEmpty.status, 400);
+    const headReady = await fetch(`${base}/api/playlists/${personalCleanId}/export`, {
+      method: "HEAD",
+      headers: { "X-User": "userA" },
+    });
+    assert.equal(headReady.status, 200);
+    assert.equal(inFlightUsers.has("userA"), false);
+    const headGuild = await fetch(
+      `${base}/api/dashboard/guilds/${guildId}/playlists/${guildPlaylist.id}/tracks/${guildTrackRowId}/download`,
+      { method: "HEAD", headers: { "X-User": "userA" } },
+    );
+    assert.equal(headGuild.status, 200);
+
     const emptyRes = await fetch(`${base}/api/playlists/${personalEmptyId}/export`, {
       headers: { "X-User": "userA" },
     });
@@ -328,6 +345,11 @@ test("export routes enforce auth/concurrency/400 empty, stream MP3s cleanly, and
       { headers: { "X-User": "userB" } },
     );
     assert.equal(conflictSingle.status, 409);
+    const conflictHead = await fetch(`${base}/api/playlists/${personalSlowId}/export`, {
+      method: "HEAD",
+      headers: { "X-User": "userB" },
+    });
+    assert.equal(conflictHead.status, 409);
     const conflictGuild = await fetch(
       `${base}/api/dashboard/guilds/${guildId}/playlists/${guildPlaylist.id}/export`,
       { headers: { "X-User": "userB" } },

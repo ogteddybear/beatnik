@@ -24,7 +24,10 @@
         <div class="card-body">
           <ul class="list-group mb-3">
             <% for (const playlist of entries) { %>
-              <li class="list-group-item"><a href="<%= base %>/playlists/<%= playlist.int_id %>"><%= playlist.title %></a></li>
+              <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                <a href="<%= base %>/playlists/<%= playlist.int_id %>"><%= playlist.title %></a>
+                <a class="btn btn-sm btn-outline-secondary flex-shrink-0" href="/api<%= base %>/playlists/<%= playlist.int_id %>/export" data-export-link>Export</a>
+              </li>
             <% } %>
           </ul>
           <% if (!entries.length) { %><p class="text-body-secondary">No server playlists on this page.</p><% } %>
@@ -47,7 +50,10 @@
               <% for (const playlist of shared) { %>
                 <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
                   <a href="<%= base %>/playlists/<%= playlist.int_id %>"><%= playlist.title %></a>
-                  <span class="badge text-bg-secondary">Read-only</span>
+                  <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <span class="badge text-bg-secondary">Read-only</span>
+                    <a class="btn btn-sm btn-outline-secondary" href="/api<%= base %>/playlists/<%= playlist.int_id %>/export" data-export-link>Export</a>
+                  </div>
                 </li>
               <% } %>
             </ul>

@@ -1,6 +1,7 @@
 <% const serverPlaylist = typeof guildId !== 'undefined'; %>
 <% const readOnly = Boolean(playlist.readOnly); %>
 <% const hasSourceUrl = Boolean(serverPlaylist && !readOnly && typeof playlist.url === 'string' && playlist.url.trim() && playlist.providerId !== 'custom'); %>
+<% const exportUrl = serverPlaylist ? '/api/dashboard/guilds/' + encodeURIComponent(guildId) + '/playlists/' + encodeURIComponent(playlist.id) + '/export' : '/api/playlists/' + encodeURIComponent(playlist.id) + '/export'; %>
 <%- include('layout-start', {
   title: 'Playlist editor · Sashimi',
   nav: 'auth',
@@ -27,6 +28,7 @@
       <% if (hasSourceUrl) { %>
         <button id="refresh-source-playlist" type="button" class="btn btn-outline-secondary">Refresh from source</button>
       <% } %>
+      <a id="export-playlist-zip" class="btn btn-outline-primary" href="<%= exportUrl %>" data-export-link>Export as ZIP</a>
     </div>
     <% if (!readOnly) { %>
       <form id="rename-playlist" class="card card-outline card-primary dashboard-card my-4">
